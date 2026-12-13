@@ -70,7 +70,7 @@ async function attachMocks(page, R, uid) {
   page.on('request', r => {
     const u = new URL(r.url()), m = r.method()
     if (u.hostname === 'tiles.openfreemap.org') return u.pathname.startsWith('/styles') ? json(r, { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#cfd6dd' } }] }) : r.respond({ status: 404, headers: cors, body: '' })
-    if (u.hostname === 'nominatim.openstreetmap.org') return json(r, { name: '', address: { city: '臺北市', suburb: '大安區', road: '忠孝東路四段', house_number: '1' } })
+    if (u.hostname === 'nominatim.openstreetmap.org') return json(r, { name: '', address: { city: '臺北市', suburb: '大安區', road: '忠孝東路四段', house_number: '1號' } })
     if (u.hostname !== 'fake.supabase.co') return r.continue()
     if (m === 'OPTIONS') return r.respond({ status: 204, headers: cors, body: '' })
     const p = u.pathname, body = r.postData() ? JSON.parse(r.postData()) : null, q = k => u.searchParams.get(k)?.replace(/^eq\./, '')
@@ -172,7 +172,7 @@ for (const vp of VIEWPORTS) {
     await tapMap(page, 121.553333, 25.041667)
     ok(await shown(page, '#sheet-photo'), '點圖釘打開照片卡')
     ok((await text(page, '#p-exif')).includes('f/1.8'), '照片卡顯示相機參數')
-    ok((await text(page, '#p-addr')).includes('臺北市'), '自動反查地址')
+    ok((await text(page, '#p-addr')).endsWith('忠孝東路四段1號'), '自動反查地址（門牌不會出現「號號」）')
     ok((await page.$eval('#p-nav-google', e => e.href)).includes('destination=25.04'), 'Google 導航連結正確')
     ok(await page.$eval('#p-share', e => e.hidden), '單機模式不顯示分享')
     await page.type('#p-note', '晨光')

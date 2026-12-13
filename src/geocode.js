@@ -13,6 +13,9 @@ export async function reverseGeocode(lat, lng) {
   } catch { return null }
 }
 
+// 台灣的門牌資料有的已經帶「號」（例如 233號），有的只有數字
+const houseNo = n => !n ? '' : /號$/.test(n) ? n : n + '號'
+
 // 把「門牌, 路, 區, 市, 郵遞區號, 臺灣」整理成「臺北市大安區某某路」這種台灣習慣的順序
 function shorten(j) {
   const a = j.address || {}
@@ -20,6 +23,6 @@ function shorten(j) {
   const dist = a.suburb || a.city_district || a.town || a.village || ''
   const road = a.road || a.pedestrian || ''
   const place = j.name && j.name !== road ? j.name : ''
-  const s = [city, dist, road, a.house_number ? a.house_number + '號' : ''].join('')
+  const s = [city, dist, road, houseNo(a.house_number)].join('')
   return (s + (place ? ' ' + place : '')).trim()
 }
