@@ -225,3 +225,7 @@ __marimo__/
 # Node / Vite
 node_modules/
 dist/
+
+# 測試
+.test-dist/
+tests/sql/actual.out

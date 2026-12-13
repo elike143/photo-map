@@ -56,7 +56,7 @@ button,input,textarea{font:inherit;color:inherit}
 .item .meta{display:grid;gap:4px;font-size:14px}
 .ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
 
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 100px);z-index:20;background:#000c;
+#toast{pointer-events:none;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 100px);z-index:20;background:#000c;
   padding:10px 16px;border-radius:999px;font-size:14px;max-width:90vw}
 
 .maplibregl-ctrl-top-right{top:calc(var(--st) + 56px)!important}
