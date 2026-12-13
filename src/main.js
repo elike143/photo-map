@@ -70,7 +70,15 @@ async function syncNow() {
   $('me-status').textContent = '同步中…'
   try {
     await cloud.sync(async () => { await loadLocal(); render(false) })
-    $('me-status').textContent = navigator.onLine ? '已同步 ' + fmtTime(new Date().toISOString()) : '沒有網路，連上後會自動同步'
+    const waiting = (await db.allPhotos()).filter(p => p.pending).length
+    if (cloud.lastError) {
+      $('me-status').textContent = `有 ${waiting} 筆還沒上傳。原因：${cloud.lastError}`
+      toast('上傳失敗：' + cloud.lastError)
+    } else {
+      $('me-status').textContent = navigator.onLine
+        ? (waiting ? `還有 ${waiting} 筆等待上傳` : '全部已同步 ' + fmtTime(new Date().toISOString()))
+        : '沒有網路，連上後會自動同步'
+    }
   } catch (e) {
     $('me-status').textContent = '同步失敗：' + e.message
   }

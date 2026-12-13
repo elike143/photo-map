@@ -37,6 +37,7 @@ const fromRow = r => Object.fromEntries(FIELDS.map(([a, b]) => [a, r[b]]))
 
 // ---------- 同步 ----------
 let running = null
+export let lastError = null   // 最近一次上傳失敗的原因，顯示給使用者看
 // 同一時間只跑一次；跑的時候又被叫，就在結束後再跑一次
 export function sync(onChange) {
   if (running) { running.again = true; return running.p }
@@ -51,6 +52,7 @@ export function sync(onChange) {
 
 async function syncOnce(onChange) {
   if (!sb || !navigator.onLine) return
+  lastError = null
   const user = await currentUser()
   if (!user) return
   let changed = false
@@ -70,8 +72,9 @@ async function syncOnce(onChange) {
         p.imagePath = `${user.id}/${p.id}.jpg`
         p.thumbPath = `${user.id}/${p.id}_t.jpg`
         for (const [path, blob] of [[p.imagePath, b.image], [p.thumbPath, b.thumb]]) {
-          const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: true })
-          if (error) throw error
+          // 不用 upsert：覆蓋檔案需要額外的「更新」權限。上次傳到一半已經存在的檔案，視為成功
+          const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false })
+          if (error && !/exist|duplicate/i.test(error.message) && String(error.statusCode) !== '409') throw error
         }
         const { error } = await sb.from('photos').upsert(toRow(p))
         if (error) throw error
@@ -88,6 +91,7 @@ async function syncOnce(onChange) {
       changed = true
     } catch (e) {
       console.warn('同步失敗，下次再試', p.id, e)
+      lastError = e.message || String(e)
     }
   }
 
@@ -95,7 +99,7 @@ async function syncOnce(onChange) {
   const rows = []
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb.from('photos').select('*').order('taken_at').range(from, from + 999)
-    if (error) { console.warn('讀取照片失敗', error); return }
+    if (error) { console.warn('讀取照片失敗', error); lastError = error.message; return }
     rows.push(...data)
     if (data.length < 1000) break
   }
