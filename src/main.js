@@ -62,6 +62,8 @@ async function claimLocalPhotos() {
 async function loadLocal() {
   state.photos = (await db.allPhotos()).filter(p => p.pending !== 'delete')
   state.profiles = new Map((await db.allProfiles()).map(p => [p.id, p]))
+  const hasFriends = [...state.profiles.keys()].some(id => id !== state.me?.id)
+  if (!hasFriends && state.hidden.size) { state.hidden.clear(); localStorage.setItem('hiddenOwners', '[]') }
   drawMe()
 }
 
@@ -185,6 +187,15 @@ function render(fit) {
   const noLoc = state.photos.filter(p => p.lat == null && isMine(p))
   $('btn-noloc').hidden = !noLoc.length
   $('btn-noloc').textContent = `${noLoc.length} 張沒位置`
+  // 照片存在卻沒出現在地圖上時，告訴使用者原因
+  const withLoc = state.photos.filter(p => p.lat != null)
+  const byFriend = withLoc.filter(p => CLOUD && state.hidden.has(p.ownerId)).length
+  const byDate = withLoc.length - list.length - byFriend
+  const reasons = []
+  if (byFriend) reasons.push(`${byFriend} 張被「選取好友」隱藏`)
+  if (byDate > 0) reasons.push(`${byDate} 張不在選的日期內`)
+  $('why').hidden = !reasons.length
+  $('why-text').textContent = reasons.join('，')
   const friendCount = [...state.profiles.keys()].filter(id => id !== state.me?.id).length
   const shown = [state.me?.id, ...state.profiles.keys()].filter((id, i, a) => id && a.indexOf(id) === i && !state.hidden.has(id)).length
   $('btn-friends').textContent = friendCount ? `選取好友（${shown}/${friendCount + 1}）` : '選取好友'
@@ -504,7 +515,10 @@ function drawFriendFilter() {
     cb.type = 'checkbox'
     cb.checked = !state.hidden.has(p.id)
     cb.style.cssText = 'width:24px;height:24px;accent-color:#ff7a3d'
-    cb.onchange = () => { cb.checked ? state.hidden.delete(p.id) : state.hidden.add(p.id); saveHidden() }
+    cb.onchange = () => {
+      if (!cb.checked && p.id === state.me?.id && !friends.length) { cb.checked = true; return toast('還沒有好友時，至少要顯示自己的照片') }
+      cb.checked ? state.hidden.delete(p.id) : state.hidden.add(p.id); saveHidden()
+    }
     const row = personRow(p, label, cb)
     row.onclick = e => { if (e.target !== cb) { cb.checked = !cb.checked; cb.onchange() } }
     return row
@@ -517,6 +531,11 @@ function drawFriendFilter() {
 }
 $('btn-friends').onclick = () => { closeSheets(); drawFriendFilter(); $('sheet-friends').hidden = false }
 $('fr-close').onclick = closeSheets
+$('why-reset').onclick = () => {
+  state.hidden.clear(); state.from = state.to = null
+  $('btn-filter').textContent = '全部日期'
+  saveHidden(); render(true)
+}
 $('fr-all').onclick = () => { state.hidden.clear(); saveHidden(); drawFriendFilter() }
 $('fr-none').onclick = () => { people().friends.forEach(f => state.hidden.add(f.id)); state.hidden.delete(state.me.id); saveHidden(); drawFriendFilter() }
 

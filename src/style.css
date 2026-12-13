@@ -82,3 +82,6 @@ button,input,textarea{font:inherit;color:inherit}
 .person img{width:32px;height:32px;border-radius:50%;object-fit:cover}
 #share-view{max-height:none;top:0;border-radius:0;overflow-y:auto}
 #share-view #s-img{display:block;width:100%;max-height:60vh;object-fit:contain;background:#000}
+
+#why{position:fixed;left:12px;right:64px;bottom:calc(var(--sb) + 100px);z-index:6;background:rgba(20,22,26,.92);border:1px solid var(--acc);
+  border-radius:12px;padding:8px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px}
