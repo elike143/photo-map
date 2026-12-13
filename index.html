@@ -17,9 +17,36 @@
 
 <header id="topbar">
   <button id="btn-filter" class="chip">全部日期</button>
+  <button id="btn-friends" class="chip" hidden>選取好友</button>
   <span id="count" class="chip quiet"></span>
   <button id="btn-noloc" class="chip warn" hidden></button>
+  <button id="btn-me" class="chip avatar" hidden aria-label="我的帳號與好友"></button>
 </header>
+
+<!-- 登入畫面 -->
+<section id="login" class="cover" hidden>
+  <img src="/photo-map/icon-192.png" alt="" width="96" height="96">
+  <h1>攝影地圖</h1>
+  <p class="quiet">把拍過的風景放在地圖上，和朋友互相看。</p>
+  <button id="btn-google" class="btn primary">用 Google 登入</button>
+</section>
+
+<!-- 分享頁（沒登入的人看到的） -->
+<section id="share-view" class="sheet" hidden>
+  <img id="s-img" alt="">
+  <div class="sheet-body">
+    <div id="s-time" class="big"></div>
+    <div id="s-owner" class="quiet"></div>
+    <div id="s-addr" class="quiet"></div>
+    <div id="s-exif" class="mono pre"></div>
+    <div id="s-note"></div>
+    <div class="row">
+      <a id="s-nav-apple" class="btn" target="_blank" rel="noopener">Apple 地圖導航</a>
+      <a id="s-nav-google" class="btn" target="_blank" rel="noopener">Google 地圖導航</a>
+    </div>
+    <a class="btn ghost" href="/photo-map/">打開攝影地圖</a>
+  </div>
+</section>
 
 <div id="pick-banner" hidden>
   <span>在地圖上點一下，放這張照片的位置</span>
@@ -36,15 +63,18 @@
   <div class="sheet-body">
     <div id="p-time" class="big"></div>
     <div id="p-addr" class="quiet"></div>
-    <div id="p-exif" class="mono"></div>
+    <div id="p-owner" class="quiet"></div>
+    <div id="p-exif" class="mono pre"></div>
     <label class="field">備註
       <textarea id="p-note" rows="2" placeholder="寫點什麼…"></textarea>
     </label>
+    <label id="p-private-row" class="check"><input id="p-private" type="checkbox"> 只有我看得到（好友看不到、也不能分享）</label>
     <div class="row" id="nav-row">
       <a id="p-nav-apple" class="btn" target="_blank" rel="noopener">Apple 地圖導航</a>
       <a id="p-nav-google" class="btn" target="_blank" rel="noopener">Google 地圖導航</a>
     </div>
-    <div class="row">
+    <button id="p-share" class="btn wide">分享這張照片</button>
+    <div class="row" id="own-row">
       <button id="p-move" class="btn ghost">移動位置</button>
       <button id="p-delete" class="btn ghost danger">刪除</button>
       <button id="p-close" class="btn ghost">關閉</button>
@@ -85,6 +115,41 @@
       <button id="f-clear" class="btn ghost">顯示全部</button>
       <button id="f-apply" class="btn primary">套用</button>
     </div>
+  </div>
+</section>
+
+<!-- 選取好友 -->
+<section id="sheet-friends" class="sheet" hidden>
+  <div class="grab"></div>
+  <div class="sheet-body">
+    <div class="row between"><b>地圖上顯示誰的照片</b><button id="fr-close" class="link">完成</button></div>
+    <div id="fr-list"></div>
+    <div class="row">
+      <button id="fr-all" class="btn ghost">全選</button>
+      <button id="fr-none" class="btn ghost">只看我自己</button>
+    </div>
+  </div>
+</section>
+
+<!-- 我的帳號與好友 -->
+<section id="sheet-me" class="sheet tall" hidden>
+  <div class="grab"></div>
+  <div class="sheet-body">
+    <div class="row between"><b id="me-name" class="big"></b><button id="me-close" class="link">關閉</button></div>
+    <div class="card">
+      <div class="quiet">我的邀請碼（給朋友輸入，就會互相加為好友）</div>
+      <div id="me-code" class="code"></div>
+      <button id="me-invite" class="btn">傳邀請給朋友</button>
+    </div>
+    <div class="row">
+      <label class="field">輸入朋友的邀請碼<input id="me-add-code" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="例如 7F3A9C"></label>
+    </div>
+    <button id="me-add" class="btn primary">加好友</button>
+    <b>好友</b>
+    <div id="me-friends"></div>
+    <button id="me-sync" class="btn ghost">立即同步</button>
+    <div id="me-status" class="quiet"></div>
+    <button id="me-logout" class="btn ghost danger">登出</button>
   </div>
 </section>
 

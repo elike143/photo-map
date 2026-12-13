@@ -62,3 +62,23 @@ button,input,textarea{font:inherit;color:inherit}
 .maplibregl-ctrl-top-right{top:calc(var(--st) + 56px)!important}
 .maplibregl-ctrl-group{background:var(--panel)!important}
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+
+.pre{white-space:pre-line}
+.chip.avatar{margin-left:auto;padding:0;width:40px;height:40px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:700}
+.chip.avatar img{width:100%;height:100%;object-fit:cover}
+#topbar{flex-wrap:wrap;right:64px}
+#topbar .chip.avatar{position:fixed;right:12px;top:calc(var(--st) + 10px)}
+.cover{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
+.cover h1{margin:0;font-size:32px}
+.cover img{border-radius:22px}
+.cover .btn{flex:0 0 auto;min-width:240px}
+.check{display:flex;gap:10px;align-items:center;font-size:15px;min-height:44px}
+.check input{width:22px;height:22px;accent-color:var(--acc)}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.code{font:700 30px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.15em}
+.person{display:flex;align-items:center;gap:10px;min-height:52px;border-bottom:1px solid var(--line)}
+.person .dot{width:14px;height:14px;border-radius:50%;flex:none}
+.person .name{flex:1}
+.person img{width:32px;height:32px;border-radius:50%;object-fit:cover}
+#share-view{max-height:none;top:0;border-radius:0;overflow-y:auto}
+#share-view #s-img{display:block;width:100%;max-height:60vh;object-fit:contain;background:#000}

@@ -2,7 +2,7 @@
 
 把 iPhone 拍的照片匯入，自動讀出拍攝時間、GPS 位置、相機參數，放到地圖上。加到 iPhone 主畫面就能當 App 用（PWA）。
 
-## 現在能做什麼（階段 1：單機版）
+## 功能
 
 - 從相簿一次匯入多張照片，讀 EXIF（時間、GPS、相機、鏡頭、光圈、快門、ISO、焦距）
 - 沒有 GPS 的照片可以在地圖上點一下放位置，也能之後再移動
@@ -10,7 +10,19 @@
 - 地圖圖釘，靠太近時聚合成數字群組
 - 依日期篩選、備註、刪除
 - 一鍵用 Apple 地圖或 Google 地圖導航回拍攝點
-- 資料存在手機本機（IndexedDB）；看過的地圖區域沒網路也能看
+- Google 登入，照片壓縮後存到 Supabase，換手機登入就找得回來
+- 好友：用 6 碼邀請碼互加，加了之後互看照片；「選取好友」決定地圖上顯示誰的照片，圖釘依人分色
+- 單張照片可設成「只有我看得到」
+- 分享連結：對方不用登入就能看那一張照片並導航
+- 離線：已同步的照片和看過的地圖區域沒網路也能看；沒網路時匯入的照片會排隊，連上網路自動上傳
+
+`src/config.js` 沒填 Supabase 設定時，App 會以單機模式執行（不用登入，資料只存在手機）。
+
+## 雲端設定
+
+1. 在 Supabase 的 SQL Editor 執行 `supabase/schema.sql`（建立資料表、權限規則、照片儲存空間）
+2. 開啟 Google 登入，把網址加到 Authentication → URL Configuration
+3. 把 Project URL 和 Publishable key 填進 `src/config.js`
 
 ## 匯入時記得打開「位置」
 
@@ -33,3 +45,4 @@ npm run build    # 打包到 dist/
 | 讀 EXIF | [exifr](https://github.com/MikeKovarik/exifr) |
 | 本機資料庫 | [idb](https://github.com/jakearchibald/idb) |
 | PWA | [vite-plugin-pwa](https://vite-pwa-org.netlify.app) |
+| 帳號、資料庫、照片儲存 | [Supabase](https://supabase.com) |

@@ -2,17 +2,105 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import './style.css'
 import * as maplibregl from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
-import { allPhotos, savePhoto, updatePhoto, getBlobs, deletePhoto } from './db.js'
+import * as db from './db.js'
 import { readExif, exifLine } from './exif.js'
 import { makeImages } from './image.js'
 import { reverseGeocode } from './geocode.js'
+import { CLOUD } from './config.js'
+import * as cloud from './cloud.js'
 
 const $ = id => document.getElementById(id)
-const state = { photos: [], from: null, to: null, current: null, pending: [], pick: null }
-const urls = new Map()   // 照片 id → 縮圖網址，避免一直重建
+const state = {
+  me: null,            // 登入的人（單機模式是 null）
+  photos: [],          // 不含排隊刪除中的
+  profiles: new Map(), // id → { display_name, color, ... }
+  hidden: new Set(JSON.parse(localStorage.getItem('hiddenOwners') || '[]')), // 「選取好友」沒勾的人
+  from: null, to: null, current: null, pending: [], pick: null
+}
+const urls = new Map()   // 照片 id＋種類 → 圖片網址，避免一直重建
 
-// ---------- 地圖 ----------
+// ============================================================
+// 啟動
+// ============================================================
+const shareToken = new URLSearchParams(location.search).get('share')
+if (shareToken && CLOUD) {
+  showShare(shareToken)
+} else {
+  start()
+}
+
+async function start() {
+  if (CLOUD) {
+    state.me = await cloud.currentUser()
+    if (!state.me) {
+      $('login').hidden = false
+      $('btn-google').onclick = () => cloud.signInWithGoogle()
+      return
+    }
+    // 登入後把網址上的登入參數清掉
+    if (location.search.includes('code=')) history.replaceState(null, '', location.pathname)
+    await claimLocalPhotos()
+    $('btn-friends').hidden = false
+    $('btn-me').hidden = false
+  }
+  await loadLocal()
+  initMap()
+  if (CLOUD) {
+    syncNow()
+    addEventListener('online', syncNow)
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && syncNow())
+  }
+}
+
+// 第一版（還沒有帳號時）存在手機裡的照片，登入後歸到自己名下並上傳
+async function claimLocalPhotos() {
+  for (const p of await db.allPhotos()) {
+    if (!p.ownerId) await db.putPhoto({ ...p, ownerId: state.me.id, pending: 'upload', visibility: p.visibility || 'friends' })
+  }
+}
+
+async function loadLocal() {
+  state.photos = (await db.allPhotos()).filter(p => p.pending !== 'delete')
+  state.profiles = new Map((await db.allProfiles()).map(p => [p.id, p]))
+  drawMe()
+}
+
+// 同時被叫好幾次沒關係：cloud.sync 會自己排隊，跑完再補跑一次
+async function syncNow() {
+  $('me-status').textContent = '同步中…'
+  try {
+    await cloud.sync(async () => { await loadLocal(); render(false) })
+    $('me-status').textContent = navigator.onLine ? '已同步 ' + fmtTime(new Date().toISOString()) : '沒有網路，連上後會自動同步'
+  } catch (e) {
+    $('me-status').textContent = '同步失敗：' + e.message
+  }
+}
+
+// 修改一張照片：以手機資料庫裡最新的那份為準，改完先存手機，再找機會上傳
+async function edit(id, fields, kind = 'update') {
+  const cur = await db.getPhoto(id)
+  if (!cur) return null
+  Object.assign(cur, fields, { rev: (cur.rev || 0) + 1 })
+  if (CLOUD) cur.pending = cur.pending === 'upload' && kind !== 'delete' ? 'upload' : kind
+  await db.putPhoto(cur)
+  const i = state.photos.findIndex(x => x.id === id)
+  if (kind === 'delete') state.photos = state.photos.filter(x => x.id !== id)
+  else if (i >= 0) state.photos[i] = cur
+  if (state.current?.id === id) state.current = cur
+  if (CLOUD) syncNow()
+  return cur
+}
+
+const isMine = p => !CLOUD || p.ownerId === state.me?.id
+const ownerColor = p => (CLOUD ? state.profiles.get(p.ownerId)?.color : null) || '#ff7a3d'
+const ownerName = p => state.profiles.get(p.ownerId)?.display_name || '好友'
+
+// ============================================================
+// 地圖
+// ============================================================
 maplibregl.setWorkerUrl(workerUrl)   // 讓打包後的地圖背景程式找得到
+let map
+
 // 底圖樣式抓不到（例如沒網路、也還沒存過）時，改用素色底，圖釘照樣顯示
 const FALLBACK_STYLE = { version: 8, sources: {}, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#2a2e35' } }] }
@@ -25,54 +113,49 @@ async function loadStyle() {
   return FALLBACK_STYLE
 }
 
-const map = new maplibregl.Map({
-  container: 'map',
-  style: await loadStyle(),
-  center: [121.0, 23.7],
-  zoom: 6.6,
-  attributionControl: { compact: true }
-})
-window.__map = map   // 方便測試時從外面操作
-map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
-map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'top-right')
-
-map.on('load', async () => {
-  map.addSource('photos', {
-    type: 'geojson',
-    data: toGeoJSON([]),
-    cluster: true,
-    clusterRadius: 44,
-    clusterMaxZoom: 17
+async function initMap() {
+  map = new maplibregl.Map({
+    container: 'map',
+    style: await loadStyle(),
+    center: [121.0, 23.7],
+    zoom: 6.6,
+    attributionControl: { compact: true }
   })
-  // 聚合群組：圓圈＋數字
-  map.addLayer({ id: 'clusters', type: 'circle', source: 'photos', filter: ['has', 'point_count'],
-    paint: {
-      'circle-color': '#ff7a3d',
-      'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 50, 29],
-      'circle-stroke-width': 3, 'circle-stroke-color': '#14161a'
-    } })
-  map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'photos', filter: ['has', 'point_count'],
-    layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 14 },
-    paint: { 'text-color': '#1a0d05' } })
-  // 單張照片圖釘
-  map.addLayer({ id: 'pin', type: 'circle', source: 'photos', filter: ['!', ['has', 'point_count']],
-    paint: { 'circle-color': '#ff7a3d', 'circle-radius': 9, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } })
+  window.__map = map   // 方便測試時從外面操作
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
+  map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'top-right')
 
-  map.on('click', 'clusters', onClusterClick)
-  map.on('click', 'pin', e => openPhoto(e.features[0].properties.id))
-  for (const l of ['clusters', 'pin']) {
-    map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'))
-    map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''))
-  }
-  map.on('click', onMapClickForPick)
+  map.on('load', () => {
+    map.addSource('photos', { type: 'geojson', data: toGeoJSON([]), cluster: true, clusterRadius: 44, clusterMaxZoom: 17 })
+    // 聚合群組：圓圈＋數字
+    map.addLayer({ id: 'clusters', type: 'circle', source: 'photos', filter: ['has', 'point_count'],
+      paint: {
+        'circle-color': '#ff7a3d',
+        'circle-radius': ['step', ['get', 'point_count'], 18, 10, 23, 50, 29],
+        'circle-stroke-width': 3, 'circle-stroke-color': '#14161a'
+      } })
+    map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'photos', filter: ['has', 'point_count'],
+      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 14 },
+      paint: { 'text-color': '#1a0d05' } })
+    // 單張照片圖釘：顏色代表是誰拍的
+    map.addLayer({ id: 'pin', type: 'circle', source: 'photos', filter: ['!', ['has', 'point_count']],
+      paint: { 'circle-color': ['get', 'color'], 'circle-radius': 9, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } })
 
-  state.photos = await allPhotos()
-  render(true)
-})
+    map.on('click', 'clusters', onClusterClick)
+    map.on('click', 'pin', e => openPhoto(e.features[0].properties.id))
+    for (const l of ['clusters', 'pin']) {
+      map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'))
+      map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''))
+    }
+    map.on('click', onMapClickForPick)
+    render(true)
+  })
+}
 
 function visible() {
   return state.photos.filter(p => {
     if (p.lat == null) return false
+    if (CLOUD && state.hidden.has(p.ownerId)) return false
     const d = localDate(p.takenAt)
     return (!state.from || d >= state.from) && (!state.to || d <= state.to)
   })
@@ -81,18 +164,22 @@ function visible() {
 function toGeoJSON(list) {
   return {
     type: 'FeatureCollection',
-    features: list.map(p => ({ type: 'Feature', properties: { id: p.id }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }))
+    features: list.map(p => ({ type: 'Feature', properties: { id: p.id, color: ownerColor(p) }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }))
   }
 }
 
 function render(fit) {
+  if (!map) return
   const list = visible()
   map.getSource('photos')?.setData(toGeoJSON(list))
   const total = state.photos.length
   $('count').textContent = total ? `${list.length} 張` + (list.length !== total ? ` / 共 ${total}` : '') : '還沒有照片，按＋匯入'
-  const noLoc = state.photos.filter(p => p.lat == null)
+  const noLoc = state.photos.filter(p => p.lat == null && isMine(p))
   $('btn-noloc').hidden = !noLoc.length
   $('btn-noloc').textContent = `${noLoc.length} 張沒位置`
+  const friendCount = [...state.profiles.keys()].filter(id => id !== state.me?.id).length
+  const shown = [state.me?.id, ...state.profiles.keys()].filter((id, i, a) => id && a.indexOf(id) === i && !state.hidden.has(id)).length
+  $('btn-friends').textContent = friendCount ? `選取好友（${shown}/${friendCount + 1}）` : '選取好友'
   if (fit && list.length) {
     const b = new maplibregl.LngLatBounds()
     list.forEach(p => b.extend([p.lng, p.lat]))
@@ -113,13 +200,18 @@ async function onClusterClick(e) {
   }
 }
 
-// ---------- 照片卡 ----------
-async function thumbUrl(id, which = 'thumb') {
-  const key = id + which
+// ============================================================
+// 照片卡
+// ============================================================
+async function imageUrl(p, which = 'thumb') {
+  const key = p.id + which
   if (urls.has(key)) return urls.get(key)
-  const b = await getBlobs(id)
-  if (!b) return ''
-  const u = URL.createObjectURL(b[which])
+  const b = await db.getBlobs(p.id)
+  let blob = b?.[which]
+  if (!blob && CLOUD) blob = await cloud.download(p, which)
+  if (!blob && which === 'image') return imageUrl(p, 'thumb')   // 沒網路時先用縮圖頂著
+  if (!blob) return ''
+  const u = URL.createObjectURL(blob)
   urls.set(key, u)
   return u
 }
@@ -129,44 +221,76 @@ async function openPhoto(id) {
   if (!p) return
   state.current = p
   closeSheets()
-  $('p-img').src = await thumbUrl(id, 'image')
+  const mine = isMine(p)
+  $('p-img').src = ''
   $('p-time').textContent = fmtTime(p.takenAt)
   $('p-addr').textContent = p.address || (p.lat != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : '沒有位置')
+  $('p-owner').textContent = mine ? '' : `${ownerName(p)} 拍的`
+  $('p-owner').hidden = mine
   $('p-exif').textContent = exifLine(p)
-  $('p-exif').style.whiteSpace = 'pre-line'
   $('p-note').value = p.note || ''
+  $('p-note').readOnly = !mine
+  $('p-note').placeholder = mine ? '寫點什麼…' : '（沒有備註）'
+  $('p-private-row').hidden = !CLOUD || !mine
+  $('p-private').checked = p.visibility === 'private'
+  $('p-share').hidden = !CLOUD || p.visibility === 'private'
+  $('own-row').querySelectorAll('#p-move,#p-delete').forEach(b => (b.hidden = !mine))
   $('nav-row').hidden = p.lat == null
   $('p-move').textContent = p.lat == null ? '在地圖上放位置' : '移動位置'
   $('p-nav-apple').href = `https://maps.apple.com/?daddr=${p.lat},${p.lng}`
   $('p-nav-google').href = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`
   $('sheet-photo').hidden = false
   $('sheet-photo').scrollTop = 0
+  $('p-img').src = await imageUrl(p, 'image')
 }
 
 $('p-note').addEventListener('change', async () => {
   const p = state.current
-  if (!p) return
-  p.note = $('p-note').value.trim()
-  await updatePhoto(p)
+  if (!p || !isMine(p)) return
+  await edit(p.id, { note: $('p-note').value.trim() })
   toast('備註已儲存')
 })
+$('p-private').addEventListener('change', async () => {
+  const p = state.current
+  if (!p) return
+  const visibility = $('p-private').checked ? 'private' : 'friends'
+  $('p-share').hidden = visibility === 'private'
+  await edit(p.id, { visibility })
+  toast(visibility === 'private' ? '已設為只有你看得到' : '好友看得到了')
+})
+$('p-share').onclick = async () => {
+  const p = state.current
+  if (!p) return
+  if (!navigator.onLine) return toast('要有網路才能建立分享連結')
+  if (p.pending === 'upload') return toast('這張還在上傳，稍等一下再分享')
+  try {
+    const url = await cloud.shareLink(p.id, state.me.id)
+    const text = `${fmtTime(p.takenAt)} ${p.address || ''}`.trim()
+    if (navigator.share) {
+      await navigator.share({ title: '攝影地圖', text, url }).catch(() => {})
+    } else {
+      await navigator.clipboard.writeText(url)
+      toast('連結已複製')
+    }
+  } catch (e) { toast('分享失敗：' + e.message) }
+}
 $('p-close').onclick = closeSheets
 $('p-delete').onclick = async () => {
   const p = state.current
   if (!p || !confirm('確定刪除這張照片？刪除後無法復原。')) return
-  await deletePhoto(p.id)
-  state.photos = state.photos.filter(x => x.id !== p.id)
+  const cur = await db.getPhoto(p.id)
+  if (CLOUD && cur?.pending !== 'upload') await edit(p.id, {}, 'delete')
+  else { await db.deletePhotoLocal(p.id); state.photos = state.photos.filter(x => x.id !== p.id) }
   closeSheets(); render(false); toast('已刪除')
 }
 $('p-move').onclick = () => {
   const p = state.current
   closeSheets()
   startPick(async (lat, lng) => {
-    Object.assign(p, { lat, lng, locationSource: 'manual', address: null })
-    await updatePhoto(p); render(false)
-    p.address = await reverseGeocode(lat, lng)
-    await updatePhoto(p)
+    await edit(p.id, { lat, lng, locationSource: 'manual', address: null }); render(false)
     toast('位置已更新')
+    const address = await reverseGeocode(lat, lng)
+    if (address) await edit(p.id, { address })
   })
 }
 
@@ -176,19 +300,21 @@ async function openList(ids, title) {
   const grid = $('l-grid')
   grid.replaceChildren()
   const list = ids.map(id => state.photos.find(p => p.id === id)).filter(Boolean).sort((a, b) => b.takenAt.localeCompare(a.takenAt))
+  $('sheet-list').hidden = false
   for (const p of list) {
     const img = document.createElement('img')
-    img.src = await thumbUrl(p.id)
     img.alt = fmtTime(p.takenAt)
     img.onclick = () => openPhoto(p.id)
     grid.append(img)
+    img.src = await imageUrl(p)
   }
-  $('sheet-list').hidden = false
 }
 $('l-close').onclick = closeSheets
-$('btn-noloc').onclick = () => openList(state.photos.filter(p => p.lat == null).map(p => p.id), '沒有位置的照片')
+$('btn-noloc').onclick = () => openList(state.photos.filter(p => p.lat == null && isMine(p)).map(p => p.id), '沒有位置的照片')
 
-// ---------- 匯入 ----------
+// ============================================================
+// 匯入
+// ============================================================
 $('btn-add').onclick = () => {
   if (localStorage.getItem('tipSeen')) return $('file').click()
   closeSheets(); $('sheet-tip').hidden = false
@@ -242,7 +368,6 @@ function drawImport() {
     const note = document.createElement('input')
     note.placeholder = '備註（可不填）'
     note.value = p.note
-    note.className = 'note-in'
     note.oninput = () => (p.note = note.value)
     note.style.cssText = 'background:#14161a;border:1px solid #2e323a;border-radius:8px;padding:8px;font-size:16px;color:inherit'
     meta.append(t, g)
@@ -278,24 +403,26 @@ $('i-save').onclick = async () => {
   for (const p of list) {
     const { imgs, thumbUrl: tu, ...rest } = p
     const photo = { ...rest, note: (p.note || '').trim(), width: imgs.width, height: imgs.height,
-      address: null, visibility: 'friends', createdAt: new Date().toISOString() }
-    await savePhoto(photo, { image: imgs.image, thumb: imgs.thumb })
+      address: null, visibility: 'friends', createdAt: new Date().toISOString(),
+      ownerId: state.me?.id, pending: CLOUD ? 'upload' : null }
+    await db.savePhoto(photo, { image: imgs.image, thumb: imgs.thumb })
     if (tu) urls.set(photo.id + 'thumb', tu)
     state.photos.push(photo)
   }
   render(true)
-  toast(`已存 ${list.length} 張`)
+  toast(`已存 ${list.length} 張` + (CLOUD ? (navigator.onLine ? '，上傳中' : '，有網路時會自動上傳') : ''))
+  if (CLOUD) syncNow()
   // 背景慢慢補地址（每秒一筆）
   for (const p of list) {
-    const photo = state.photos.find(x => x.id === p.id)
-    if (photo?.lat != null && !photo.address) {
-      photo.address = await reverseGeocode(photo.lat, photo.lng)
-      if (photo.address) await updatePhoto(photo)
-    }
+    if (p.lat == null) continue
+    const address = await reverseGeocode(p.lat, p.lng)
+    if (address) await edit(p.id, { address })
   }
 }
 
-// ---------- 手動點位置 ----------
+// ============================================================
+// 手動點位置
+// ============================================================
 function startPick(done, cancel) {
   state.pick = { done, cancel }
   $('pick-banner').hidden = false
@@ -319,7 +446,9 @@ $('pick-cancel').onclick = () => {
   endPick(); c && c()
 }
 
-// ---------- 日期篩選 ----------
+// ============================================================
+// 日期篩選
+// ============================================================
 $('btn-filter').onclick = () => {
   closeSheets()
   $('f-from').value = state.from || ''
@@ -338,9 +467,140 @@ $('f-clear').onclick = () => {
   closeSheets(); render(true)
 }
 
-// ---------- 小工具 ----------
+// ============================================================
+// 選取好友（只影響自己的地圖顯示誰的照片）
+// ============================================================
+function people() {
+  const me = state.profiles.get(state.me?.id) || { id: state.me?.id, display_name: '我', color: '#ff7a3d' }
+  const friends = [...state.profiles.values()].filter(p => p.id !== state.me?.id)
+    .sort((a, b) => a.display_name.localeCompare(b.display_name, 'zh-Hant'))
+  return { me, friends }
+}
+function personRow(p, label, right) {
+  const row = document.createElement('div')
+  row.className = 'person'
+  const dot = document.createElement('span'); dot.className = 'dot'; dot.style.background = p.color || '#ff7a3d'
+  const name = document.createElement('span'); name.className = 'name'; name.textContent = label
+  row.append(dot, name)
+  if (right) row.append(right)
+  return row
+}
+function saveHidden() {
+  localStorage.setItem('hiddenOwners', JSON.stringify([...state.hidden]))
+  render(false)
+}
+function drawFriendFilter() {
+  const { me, friends } = people()
+  $('fr-list').replaceChildren(...[[me, '我自己'], ...friends.map(f => [f, f.display_name || '好友'])].map(([p, label]) => {
+    const cb = document.createElement('input')
+    cb.type = 'checkbox'
+    cb.checked = !state.hidden.has(p.id)
+    cb.style.cssText = 'width:24px;height:24px;accent-color:#ff7a3d'
+    cb.onchange = () => { cb.checked ? state.hidden.delete(p.id) : state.hidden.add(p.id); saveHidden() }
+    const row = personRow(p, label, cb)
+    row.onclick = e => { if (e.target !== cb) { cb.checked = !cb.checked; cb.onchange() } }
+    return row
+  }))
+  if (!friends.length) {
+    const tip = document.createElement('p'); tip.className = 'quiet'
+    tip.textContent = '還沒有好友。按右上角的頭像，用邀請碼加好友。'
+    $('fr-list').append(tip)
+  }
+}
+$('btn-friends').onclick = () => { closeSheets(); drawFriendFilter(); $('sheet-friends').hidden = false }
+$('fr-close').onclick = closeSheets
+$('fr-all').onclick = () => { state.hidden.clear(); saveHidden(); drawFriendFilter() }
+$('fr-none').onclick = () => { people().friends.forEach(f => state.hidden.add(f.id)); state.hidden.delete(state.me.id); saveHidden(); drawFriendFilter() }
+
+// ============================================================
+// 我的帳號與好友
+// ============================================================
+function drawMe() {
+  if (!CLOUD || !state.me) return
+  const { me, friends } = people()
+  const btn = $('btn-me')
+  btn.replaceChildren()
+  if (me.avatar_url) {
+    const img = document.createElement('img'); img.src = me.avatar_url; img.alt = ''; img.referrerPolicy = 'no-referrer'
+    btn.append(img)
+  } else btn.textContent = (me.display_name || '我').slice(0, 1)
+  $('me-name').textContent = me.display_name || '我'
+  $('me-code').textContent = me.invite_code || '（連上網路後顯示）'
+  $('me-friends').replaceChildren(...friends.map(f => {
+    const rm = document.createElement('button')
+    rm.className = 'link'; rm.style.color = '#ff5a5a'; rm.textContent = '解除'
+    rm.onclick = async () => {
+      if (!confirm(`確定和 ${f.display_name} 解除好友？解除後雙方都看不到對方的照片。`)) return
+      try { await cloud.removeFriend(state.me.id, f.id); state.profiles.delete(f.id); drawMe(); toast('已解除好友'); syncNow() }
+      catch (e) { toast('失敗：' + e.message) }
+    }
+    return personRow(f, f.display_name || '好友', rm)
+  }))
+  if (!friends.length) {
+    const tip = document.createElement('p'); tip.className = 'quiet'; tip.textContent = '還沒有好友'
+    $('me-friends').append(tip)
+  }
+}
+$('btn-me').onclick = () => { closeSheets(); drawMe(); $('sheet-me').hidden = false }
+$('me-close').onclick = closeSheets
+$('me-add').onclick = async () => {
+  const code = $('me-add-code').value.trim()
+  if (code.length !== 6) return toast('邀請碼是 6 個字')
+  if (!navigator.onLine) return toast('要有網路才能加好友')
+  try {
+    const f = await cloud.addFriend(code)
+    $('me-add-code').value = ''
+    toast(`已和 ${f.display_name} 成為好友`)
+    await syncNow(); drawMe()
+  } catch (e) { toast(e.message) }
+}
+$('me-invite').onclick = async () => {
+  const code = state.profiles.get(state.me.id)?.invite_code
+  if (!code) return
+  const text = `來用攝影地圖互相看照片！打開 ${cloud.APP_URL} 用 Google 登入後，輸入我的邀請碼：${code}`
+  if (navigator.share) await navigator.share({ title: '攝影地圖邀請', text }).catch(() => {})
+  else { await navigator.clipboard.writeText(text); toast('邀請文字已複製') }
+}
+$('me-sync').onclick = syncNow
+$('me-logout').onclick = async () => {
+  const waiting = (await db.allPhotos()).filter(p => p.pending).length
+  if (!confirm(waiting ? `還有 ${waiting} 筆變更沒上傳，登出會遺失。確定登出？` : '確定登出？手機上的快取會清除，照片仍保存在雲端。')) return
+  await cloud.signOut()
+  location.reload()
+}
+
+// ============================================================
+// 分享頁（拿到連結、不用登入的人看到的畫面）
+// ============================================================
+async function showShare(token) {
+  document.querySelectorAll('#topbar,#btn-add,#map').forEach(e => (e.hidden = true))
+  const v = $('share-view')
+  v.hidden = false
+  $('s-time').textContent = '讀取中…'
+  const s = await cloud.getShare(token)
+  if (!s) {
+    $('s-time').textContent = '這個分享連結已失效'
+    $('s-addr').textContent = '照片可能被刪除，或被設為私人。'
+    v.querySelector('.row').hidden = true
+    return
+  }
+  if (s.blob) $('s-img').src = URL.createObjectURL(s.blob)
+  $('s-time').textContent = fmtTime(s.taken_at)
+  $('s-owner').textContent = `${s.owner_name || '朋友'} 拍的`
+  $('s-addr').textContent = s.address || ''
+  $('s-exif').textContent = exifLine({ camera: s.camera, lens: s.lens, fNumber: s.f_number, exposure: s.exposure, iso: s.iso, focalLength: s.focal_length })
+  $('s-note').textContent = s.note || ''
+  const hasLoc = s.lat != null
+  v.querySelector('.row').hidden = !hasLoc
+  $('s-nav-apple').href = `https://maps.apple.com/?daddr=${s.lat},${s.lng}`
+  $('s-nav-google').href = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}`
+}
+
+// ============================================================
+// 小工具
+// ============================================================
 function closeSheets() {
-  document.querySelectorAll('.sheet').forEach(s => (s.hidden = true))
+  document.querySelectorAll('.sheet:not(#share-view)').forEach(s => (s.hidden = true))
 }
 function localDate(iso) {
   const d = new Date(iso)
@@ -356,5 +616,5 @@ let tt
 function toast(msg) {
   const t = $('toast')
   t.textContent = msg; t.hidden = false
-  clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), 2200)
+  clearTimeout(tt); tt = setTimeout(() => (t.hidden = true), 2500)
 }
