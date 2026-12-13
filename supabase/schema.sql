@@ -182,6 +182,14 @@ returns boolean language sql stable security definer set search_path = public as
   )
 $$;
 
+-- ---------- 資料表存取權（新版 Supabase 不會自動開放，要明確給） ----------
+-- 真正誰能看哪一列由上面的權限規則決定；這裡只是讓登入的人「可以碰」這些表
+grant usage on schema public to anon, authenticated;
+grant select, update                 on public.profiles    to authenticated;
+grant select, delete                 on public.friendships to authenticated;
+grant select, insert, update, delete on public.photos      to authenticated;
+grant select, insert, delete         on public.shares      to authenticated;
+
 grant execute on function public.add_friend(text) to authenticated;
 grant execute on function public.is_shared_file(text) to anon, authenticated;
 grant execute on function public.get_share(text)  to anon, authenticated;
