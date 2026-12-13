@@ -1,26 +1,68 @@
 <!DOCTYPE html>
 <html lang="zh-Hant-TW"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>攝影地圖 隱私權政策</title>
-<style>body{max-width:680px;margin:0 auto;padding:24px 16px;font:16px/1.7 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:#222}h1{font-size:26px}h2{font-size:19px;margin-top:28px}</style>
+<style>body{max-width:720px;margin:0 auto;padding:24px 16px 60px;font:16px/1.75 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;color:#222}h1{font-size:26px}h2{font-size:19px;margin-top:30px}table{border-collapse:collapse;width:100%;font-size:15px}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f4f4f4}.muted{color:#666;font-size:14px}</style>
 </head><body>
 <h1>攝影地圖 隱私權政策</h1>
-<p>更新日期：2026 年 12 月 13 日</p>
-<p>攝影地圖是一個個人非營利的小工具，讓使用者把自己拍的照片放在地圖上，並和好友互相查看。</p>
-<h2>我們收集哪些資料</h2>
+<p class="muted">生效日期：2026 年 12 月 13 日</p>
+<p>本政策說明「攝影地圖」（以下稱本服務，網址 https://elike143.github.io/photo-map/）如何蒐集、處理、利用及保護你的個人資料，並依《個人資料保護法》第 8 條告知你相關事項。使用本服務前請先閱讀本政策；你登入並使用本服務，即表示你已了解並同意本政策。</p>
+
+<h2>一、蒐集者</h2>
+<p>本服務是個人開發、非營利的工具，由 GitHub 帳號 <a href="https://github.com/elike143">elike143</a> 的開發者維護（以下稱「我們」）。聯絡方式見第十節。</p>
+
+<h2>二、蒐集目的</h2>
+<p>僅用於提供本服務的功能：帳號登入與識別、把你的照片顯示在地圖上、在你的不同裝置間同步、讓你的好友查看你允許公開的照片，以及你主動建立的分享連結。我們不將資料用於廣告、行銷、販售、使用者分析，或訓練人工智慧模型。</p>
+
+<h2>三、蒐集的個人資料類別</h2>
+<table>
+<tr><th>類別</th><th>內容</th><th>來源</th></tr>
+<tr><td>Google 帳號基本資料</td><td>名稱、電子郵件地址、大頭貼網址、Google 帳號識別碼</td><td>你用 Google 登入時，經你同意由 Google 提供</td></tr>
+<tr><td>照片與照片資訊</td><td>你匯入的照片（重新壓縮後的版本，不含原始 EXIF）、拍攝時間、拍攝地點經緯度、相機與鏡頭型號、光圈、快門、ISO、焦距、反查的地址、你寫的備註、是否設為私人</td><td>你主動匯入或填寫</td></tr>
+<tr><td>社交資料</td><td>好友關係、你的邀請碼、你建立的分享連結</td><td>你主動操作</td></tr>
+<tr><td>技術資料</td><td>連線時的 IP 位址、瀏覽器資訊等，由下方服務供應商在提供服務時自動記錄</td><td>自動產生</td></tr>
+</table>
+<p>我們只向 Google 要求基本的登入權限（openid、電子郵件、個人基本資料），不讀取你的 Google 相簿、雲端硬碟、聯絡人或其他 Google 資料。</p>
+
+<h2>四、利用的期間、地區、對象及方式</h2>
 <ul>
-<li>Google 帳號提供的名稱、Email 和大頭貼，用來登入和讓好友認出你。</li>
-<li>你主動匯入的照片（壓縮後的版本）、拍攝時間、拍攝地點、相機參數、地址和備註。</li>
-<li>你的好友關係與你建立的分享連結。</li>
+<li><b>期間</b>：自你第一次登入起，到你刪除該筆資料、刪除帳號，或本服務停止營運為止。你刪除照片時，雲端上的照片檔與資料會一併刪除。分享連結在照片被刪除或設為私人後立即失效。</li>
+<li><b>地區</b>：雲端資料存放於 Supabase 在日本東京的機房；網站由 GitHub Pages 提供。照片與資料也會暫存在你自己裝置的瀏覽器中，供離線瀏覽。</li>
+<li><b>對象</b>：
+  <ul>
+  <li>你自己。</li>
+  <li>你的好友：可看到你的名稱、大頭貼，以及你沒有設為私人的照片與其資訊。</li>
+  <li>拿到你分享連結的人：只能看到那一張照片、拍攝資訊、地點與你的名稱。</li>
+  <li>為提供服務而必須使用的服務供應商（僅限各自功能所需，不得另作他用）：Supabase（帳號、資料庫與照片儲存）、Google（登入驗證）、GitHub（網站託管）、OpenStreetMap Nominatim（以照片經緯度查詢地址）、OpenFreeMap（提供地圖底圖）。</li>
+  </ul></li>
+<li><b>方式</b>：以電子方式儲存、傳輸與顯示。傳輸全程使用 HTTPS 加密；資料庫以權限規則限制每個人只能讀取自己與好友允許的資料。</li>
 </ul>
-<h2>資料怎麼使用</h2>
-<ul>
-<li>只用來提供這個 App 的功能：顯示地圖、同步到你的其他裝置、讓你的好友看到你允許的照片。</li>
-<li>設成「只有我看得到」的照片，好友看不到，也無法分享。</li>
-<li>你建立分享連結時，拿到連結的人可以看到那一張照片和它的地點。</li>
-<li>不做廣告、不販售、不提供給第三方。</li>
-</ul>
-<h2>資料存放在哪裡</h2>
-<p>資料存放在 Supabase 雲端服務。地址查詢會把照片的經緯度送到 OpenStreetMap 的 Nominatim 服務；地圖底圖來自 OpenFreeMap。</p>
-<h2>刪除資料</h2>
-<p>你可以在 App 裡隨時刪除自己的照片。若要刪除整個帳號與所有資料，請透過 GitHub 專案頁聯絡維護者：<a href="https://github.com/elike143/photo-map">github.com/elike143/photo-map</a>。</p>
+
+<h2>五、Google 使用者資料的使用</h2>
+<p>本服務從 Google 取得的資料（名稱、電子郵件、大頭貼）只用於登入、在 App 內顯示你的身分給你的好友看，以及在你要求刪除帳號時辨識你。我們不會把 Google 使用者資料轉移或販售給第三方，也不會用於廣告或與上述目的無關的用途。本服務對 Google 使用者資料的使用遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API 服務使用者資料政策</a>。</p>
+
+<h2>六、你的權利及行使方式</h2>
+<p>依《個人資料保護法》第 3 條，你可以對你的個人資料行使以下權利：</p>
+<ol>
+<li>查詢或請求閱覽</li>
+<li>請求製給複製本</li>
+<li>請求補充或更正</li>
+<li>請求停止蒐集、處理或利用</li>
+<li>請求刪除</li>
+</ol>
+<p>你可以直接在 App 內修改或刪除自己的照片、備註與位置，解除好友，或把照片設為私人。其他請求（例如刪除整個帳號、取得資料複本）請依第十節聯絡我們。我們會在收到請求後 15 日內回覆查詢、閱覽、複製本的請求，30 日內處理更正、停止利用或刪除的請求；需要延長時會告知原因。</p>
+
+<h2>七、不提供資料的影響</h2>
+<p>你可以自由選擇是否提供個人資料。不使用 Google 登入，將無法使用雲端同步、好友與分享功能。匯入照片時不提供位置資訊，照片不會自動出現在地圖上，需要你手動標記位置。</p>
+
+<h2>八、資料安全</h2>
+<p>我們採取合理的安全措施保護你的資料，包括 HTTPS 加密傳輸、照片儲存空間不公開、資料庫的資料列權限規則，以及只上傳重新壓縮、已去除原始 EXIF 的照片版本。但任何網路服務都無法保證百分之百安全；若發生個資外洩，我們會盡快通知受影響的使用者。</p>
+
+<h2>九、兒童</h2>
+<p>本服務不以未滿 13 歲的兒童為對象。未成年人使用前，應取得法定代理人同意。</p>
+
+<h2>十、聯絡我們</h2>
+<p>請到本服務的 GitHub 專案頁 <a href="https://github.com/elike143/photo-map/issues">github.com/elike143/photo-map/issues</a> 建立 Issue，說明你需要聯絡我們。Issue 是公開的，請不要在裡面寫你的電子郵件或其他個人資料，我們會回覆私下聯絡的方式。</p>
+
+<h2>十一、政策修訂</h2>
+<p>我們可能因法規或服務內容變更而修訂本政策，修訂後會更新本頁的生效日期。若變更涉及資料使用方式的重大改變，我們會在 App 內通知，並在新用途開始前取得你的同意。</p>
 </body></html>
