@@ -1,0 +1,64 @@
+:root{
+  --bg:#14161a; --panel:#1d2026; --line:#2e323a; --ink:#f2f2f0; --mut:#a3a8b1;
+  --acc:#ff7a3d; --ok:#3ccf8e; --bad:#ff5a5a;
+  --st:env(safe-area-inset-top); --sb:env(safe-area-inset-bottom);
+  color-scheme:dark;
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
+  font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;overflow:hidden}
+#map{position:fixed;inset:0}
+button,input,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+#topbar{position:fixed;top:calc(var(--st) + 10px);left:12px;right:12px;display:flex;gap:8px;z-index:5;pointer-events:none}
+.chip{pointer-events:auto;background:rgba(20,22,26,.88);border:1px solid var(--line);border-radius:999px;
+  padding:8px 14px;min-height:40px;backdrop-filter:blur(8px)}
+.chip.warn{color:var(--acc);border-color:var(--acc)}
+.chip.quiet{color:var(--mut);display:flex;align-items:center;font-size:14px}
+
+.fab{position:fixed;right:18px;bottom:calc(var(--sb) + 24px);width:62px;height:62px;border-radius:50%;
+  border:0;background:var(--acc);color:#1a0d05;font-size:34px;line-height:1;z-index:5;
+  box-shadow:0 6px 20px rgba(0,0,0,.45)}
+
+#pick-banner{position:fixed;left:12px;right:12px;top:calc(var(--st) + 60px);z-index:7;background:var(--acc);color:#1a0d05;
+  border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+#pick-banner .link{color:#1a0d05;text-decoration:underline}
+
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--panel);border-top-left-radius:18px;border-top-right-radius:18px;
+  max-height:82vh;overflow-y:auto;padding-bottom:calc(var(--sb) + 12px);box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.sheet.tall{max-height:92vh}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 4px}
+.sheet-body{padding:8px 16px 4px;display:grid;gap:12px}
+#p-img{display:block;width:100%;max-height:46vh;object-fit:contain;background:#000}
+.big{font-size:19px;font-weight:700}
+.quiet{color:var(--mut);font-size:14px}
+.mono{font:14px/1.4 ui-monospace,Menlo,monospace;color:var(--mut)}
+.hint{background:rgba(255,122,61,.12);border:1px solid var(--acc);border-radius:10px;padding:10px 12px;margin:0;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row.between{justify-content:space-between;align-items:center}
+.btn{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 14px;border-radius:12px;
+  border:1px solid var(--line);background:#262a31;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:#1a0d05}
+.btn.ghost{background:none}
+.btn.danger{color:var(--bad)}
+.btn.wide{width:100%}
+.btn.small{min-height:38px;font-size:14px;flex:0 0 auto}
+.link{background:none;border:0;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px}
+.field{display:grid;gap:4px;font-size:14px;color:var(--mut);flex:1}
+.field input,.field textarea{background:#14161a;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;color:var(--ink);width:100%}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block}
+.tip{margin:0;padding-left:20px;display:grid;gap:4px}
+
+.item{display:grid;grid-template-columns:72px minmax(0,1fr);gap:10px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.item img{width:72px;height:72px;object-fit:cover;border-radius:8px}
+.item .meta{display:grid;gap:4px;font-size:14px}
+.ok{color:var(--ok);font-weight:600}.bad{color:var(--bad);font-weight:600}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 100px);z-index:20;background:#000c;
+  padding:10px 16px;border-radius:999px;font-size:14px;max-width:90vw}
+
+.maplibregl-ctrl-top-right{top:calc(var(--st) + 56px)!important}
+.maplibregl-ctrl-group{background:var(--panel)!important}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}

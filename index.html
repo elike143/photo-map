@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="攝影地圖">
+<meta name="theme-color" content="#14161a">
+<link rel="icon" href="/photo-map/icon-192.png">
+<link rel="apple-touch-icon" href="/photo-map/apple-touch-icon.png">
+<title>攝影地圖</title>
+</head>
+<body>
+<div id="map"></div>
+
+<header id="topbar">
+  <button id="btn-filter" class="chip">全部日期</button>
+  <span id="count" class="chip quiet"></span>
+  <button id="btn-noloc" class="chip warn" hidden></button>
+</header>
+
+<div id="pick-banner" hidden>
+  <span>在地圖上點一下，放這張照片的位置</span>
+  <button id="pick-cancel" class="link">取消</button>
+</div>
+
+<button id="btn-add" class="fab" aria-label="匯入照片">＋</button>
+<input id="file" type="file" accept="image/*" multiple hidden>
+
+<!-- 照片卡 -->
+<section id="sheet-photo" class="sheet" hidden>
+  <div class="grab"></div>
+  <img id="p-img" alt="">
+  <div class="sheet-body">
+    <div id="p-time" class="big"></div>
+    <div id="p-addr" class="quiet"></div>
+    <div id="p-exif" class="mono"></div>
+    <label class="field">備註
+      <textarea id="p-note" rows="2" placeholder="寫點什麼…"></textarea>
+    </label>
+    <div class="row" id="nav-row">
+      <a id="p-nav-apple" class="btn" target="_blank" rel="noopener">Apple 地圖導航</a>
+      <a id="p-nav-google" class="btn" target="_blank" rel="noopener">Google 地圖導航</a>
+    </div>
+    <div class="row">
+      <button id="p-move" class="btn ghost">移動位置</button>
+      <button id="p-delete" class="btn ghost danger">刪除</button>
+      <button id="p-close" class="btn ghost">關閉</button>
+    </div>
+  </div>
+</section>
+
+<!-- 群組清單 -->
+<section id="sheet-list" class="sheet" hidden>
+  <div class="grab"></div>
+  <div class="sheet-body">
+    <div class="row between"><b id="l-title"></b><button id="l-close" class="link">關閉</button></div>
+    <div id="l-grid" class="grid"></div>
+  </div>
+</section>
+
+<!-- 匯入確認 -->
+<section id="sheet-import" class="sheet tall" hidden>
+  <div class="grab"></div>
+  <div class="sheet-body">
+    <div class="row between"><b id="i-title">匯入照片</b><button id="i-cancel" class="link">取消</button></div>
+    <p id="i-hint" class="hint" hidden></p>
+    <div id="i-list"></div>
+    <button id="i-save" class="btn primary wide">儲存</button>
+  </div>
+</section>
+
+<!-- 日期篩選 -->
+<section id="sheet-filter" class="sheet" hidden>
+  <div class="grab"></div>
+  <div class="sheet-body">
+    <b>依日期篩選</b>
+    <div class="row">
+      <label class="field">從<input id="f-from" type="date"></label>
+      <label class="field">到<input id="f-to" type="date"></label>
+    </div>
+    <div class="row">
+      <button id="f-clear" class="btn ghost">顯示全部</button>
+      <button id="f-apply" class="btn primary">套用</button>
+    </div>
+  </div>
+</section>
+
+<!-- 第一次匯入的提示 -->
+<section id="sheet-tip" class="sheet" hidden>
+  <div class="grab"></div>
+  <div class="sheet-body">
+    <b class="big">匯入前，記得打開「位置」</b>
+    <ol class="tip">
+      <li>接下來會跳出 iPhone 的選照片畫面。</li>
+      <li>點畫面上的<b>「選項」</b>，把<b>「位置」</b>打開。</li>
+      <li>再勾選照片，按「加入」。</li>
+    </ol>
+    <p class="quiet">沒打開的話，照片會沒有拍攝地點，就得手動在地圖上點。</p>
+    <button id="tip-ok" class="btn primary wide">知道了，選照片</button>
+  </div>
+</section>
+
+<div id="toast" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
