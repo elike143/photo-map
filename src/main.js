@@ -262,7 +262,9 @@ async function openPhoto(id) {
   $('p-addr').textContent = p.address || (p.lat != null ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : '沒有位置')
   $('p-owner').textContent = mine ? '' : `${ownerName(p)} 拍的`
   $('p-owner').hidden = mine
-  $('p-exif').textContent = exifLine(p)
+  // 相機資訊：照片檔裡沒有時明講，不要整塊空白；順便說位置是從哪來的
+  const src = p.lat == null ? '' : p.locationSource === 'manual' ? '位置：手動放在地圖上' : '位置：照片裡的 GPS'
+  $('p-exif').textContent = [exifLine(p) || '沒有相機資訊（照片檔裡沒有記錄相機和拍攝參數）', src].filter(Boolean).join('\n')
   $('p-note').value = p.note || ''
   $('p-note').readOnly = !mine
   $('p-note').placeholder = mine ? '寫點什麼…' : '（沒有備註）'
@@ -407,7 +409,10 @@ function drawImport() {
     note.value = p.note
     note.oninput = () => (p.note = note.value)
     note.style.cssText = 'background:#14161a;border:1px solid #2e323a;border-radius:8px;padding:8px;font-size:16px;color:inherit'
-    meta.append(t, g)
+    const cam = document.createElement('div')
+    cam.className = p.camera || exifLine(p) ? 'ok' : 'quiet'
+    cam.textContent = p.camera ? '✓ ' + p.camera : exifLine(p) ? '✓ 有拍攝參數' : '沒有相機資訊'
+    meta.append(t, g, cam)
     if (p.lat == null || p.locationSource === 'manual') {
       const b = document.createElement('button')
       b.className = 'btn small'
