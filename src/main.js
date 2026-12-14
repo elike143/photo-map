@@ -575,7 +575,7 @@ function drawMe() {
     btn.append(img)
   } else btn.textContent = (me.display_name || '我').slice(0, 1)
   $('me-name').textContent = me.display_name || '我'
-  $('me-code').textContent = me.invite_code || '（連上網路後顯示）'
+  $('me-code').textContent = me.invite_code?.length === 10 ? me.invite_code : '（同步後顯示）'   // 手機上可能還存著舊的 6 碼，不要顯示失效的碼
   $('me-friends').replaceChildren(...friends.map(f => {
     const rm = document.createElement('button')
     rm.className = 'link'; rm.style.color = '#ff5a5a'; rm.textContent = '解除'
@@ -626,9 +626,16 @@ async function choosePin(id) {
   toast('圖釘已換成「' + pinById(id).name + '」')
 }
 $('me-close').onclick = closeSheets
+// 把輸入整理成邀請碼：可以直接貼整段邀請文字；大小寫、空格、橫線都不影響；O 當 0、I/L 當 1
+function cleanInviteCode(raw) {
+  const s = String(raw || '').toUpperCase()
+  const inMsg = s.match(/邀請碼[：:\s]*([0-9A-F][0-9A-F\s-]{8,}[0-9A-F])/)
+  return (inMsg ? inMsg[1] : s).replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-F]/g, '')
+}
 $('me-add').onclick = async () => {
-  const code = $('me-add-code').value.trim()
-  if (code.length !== 10) return toast('邀請碼是 10 個字')
+  const code = cleanInviteCode($('me-add-code').value)
+  if (code.length === 6) return toast('這是舊的 6 碼邀請碼，已經失效了。請朋友打開「我的」看新的 10 碼邀請碼')
+  if (code.length !== 10) return toast(`邀請碼是 10 個字（0-9、A-F），你輸入了 ${code.length} 個`)
   if (!navigator.onLine) return toast('要有網路才能加好友')
   try {
     const f = await cloud.addFriend(code)
