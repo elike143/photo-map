@@ -256,7 +256,9 @@ for (const vp of VIEWPORTS) {
     R.failUploads = 999
     await importFiles(page, [FIX('gps.jpg'), FIX('gps-nearby.jpg'), FIX('nogps.jpg')])
     await page.evaluate(() => { window.__toasts = []; new MutationObserver(() => window.__toasts.push(document.querySelector('#toast').textContent)).observe(document.querySelector('#toast'), { childList: true, characterData: true, subtree: true }) })
-    await page.click('#i-save'); await wait(1500)
+    await page.click('#i-save')
+    // 等到出現提示為止（GitHub 的機器比較慢，固定等 1.5 秒有時不夠）
+    await page.waitForFunction(() => window.__toasts.some(t => t.includes('上傳失敗')), { timeout: 15000 }).catch(() => {})
     ok((await page.evaluate(() => window.__toasts)).some(t => t.includes('上傳失敗')), '上傳失敗時顯示原因')
     R.failUploads = 0
     await page.click('#btn-me'); await page.click('#me-sync'); await wait(3000); await page.click('#me-close')
