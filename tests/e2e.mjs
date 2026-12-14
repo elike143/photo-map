@@ -47,7 +47,7 @@ function makeRemote() {
   return {
     profiles: [
       { id: ME, display_name: '佑濬', color: '#4da3ff', invite_code: 'BBBBBB', avatar_url: null },
-      { id: YIRU, display_name: '羿茹', color: '#3ccf8e', invite_code: 'AAAAAA', avatar_url: null },
+      { id: YIRU, display_name: '羿茹', color: '#3ccf8e', invite_code: 'AAAAAA', avatar_url: null, pin_icon: 'heart' },
       { id: STRANGER, display_name: '路人', color: '#ffcc33', invite_code: 'CCCCCC', avatar_url: null }
     ],
     friends: [],   // [a, b]
@@ -83,6 +83,7 @@ async function attachMocks(page, R, uid) {
       if (m === 'PATCH') { const x = R.photos.find(y => y.id === q('id') && y.owner_id === who); if (x) Object.assign(x, body); return json(r, []) }
       if (m === 'DELETE') { R.photos = R.photos.filter(y => !(y.id === q('id') && y.owner_id === who)); return json(r, []) }
     }
+    if (p === '/rest/v1/profiles' && m === 'PATCH') { const x = R.profiles.find(y => y.id === q('id') && y.id === who); if (x) Object.assign(x, body); return json(r, []) }
     if (p === '/rest/v1/profiles') return json(r, R.profiles.filter(x => x.id === who || areFriends(R, who, x.id)))
     if (p === '/rest/v1/friendships' && m === 'DELETE') { R.friends = R.friends.filter(([a, b]) => !((a === q('user_a') && b === q('user_b')) || (b === q('user_a') && a === q('user_b')))); return json(r, []) }
     if (p === '/rest/v1/rpc/add_friend') {
@@ -255,6 +256,18 @@ for (const vp of VIEWPORTS) {
     await wait(3500)
     ok(mine.filter(p => p.lat != null).every(p => p.address), '地址反查後也同步到雲端')
     ok(await shown(page, '#btn-noloc'), '沒位置的照片會顯示「N 張沒位置」')
+    // 圖釘樣式
+    const icons = () => page.evaluate(async () => Object.fromEntries((await window.__map.getSource('photos').getData()).features.map(f => [f.properties.id, f.properties.icon])))
+    ok(Object.values(await icons()).some(i => i === 'heart|#3ccf8e'), '好友的圖釘用好友選的樣式（愛心）')
+    await page.click('#btn-me'); await wait(300)
+    ok((await page.$$('#me-pins .pin-choice')).length === 10, '「我的」面板有 10 種圖釘可選')
+    await page.click('#me-pins [data-pin="star"]'); await wait(1200)
+    ok(R.profiles.find(x => x.id === ME).pin_icon === 'star', '換圖釘後存到雲端')
+    ok(await page.$eval('#me-pins [data-pin="star"]', e => e.classList.contains('on')), '選中的圖釘有標示')
+    await page.click('#me-close'); await wait(300)
+    const myIds = R.photos.filter(x => x.owner_id === ME).map(x => x.id), ic = await icons()
+    ok(myIds.filter(id => ic[id]).every(id => ic[id] === 'star|#4da3ff'), '自己的圖釘立刻換成星星')
+    ok(await page.evaluate(() => window.__map.hasImage('star|#4da3ff')), '地圖畫得出新的圖釘')
     // 聚合：兩張很近的照片
     await page.evaluate(() => window.__map.jumpTo({ center: [121.55, 25.04], zoom: 10 })); await wait(800)
     const clusters = await page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ['clusters'] }).map(f => f.properties.point_count))
@@ -309,6 +322,7 @@ for (const vp of VIEWPORTS) {
     // 重開 App
     await page.reload({ waitUntil: 'networkidle0' }); await wait(2000)
     ok((await text(page, '#count')).startsWith('3 張'), '重開後照片都還在')
+    ok(Object.values(await icons()).every(i => i.startsWith('star|')), '重開後圖釘樣式還在')
     ok(!page.errors.length, '沒有程式錯誤 ' + page.errors.join('; '))
     const unmocked = R.log.filter(l => l.includes('unmocked'))
     ok(!unmocked.length, '沒有未預期的雲端呼叫')

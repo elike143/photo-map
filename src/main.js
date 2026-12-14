@@ -8,6 +8,7 @@ import { makeImages } from './image.js'
 import { reverseGeocode } from './geocode.js'
 import { CLOUD } from './config.js'
 import * as cloud from './cloud.js'
+import { PINS, pinById, drawPin } from './pins.js'
 
 const $ = id => document.getElementById(id)
 const state = {
@@ -103,6 +104,9 @@ async function edit(id, fields, kind = 'update') {
 
 const isMine = p => !CLOUD || p.ownerId === state.me?.id
 const ownerColor = p => (CLOUD ? state.profiles.get(p.ownerId)?.color : null) || '#ff7a3d'
+// 圖釘樣式：自己的以這支手機的選擇為準（雲端還沒存好時也看得到），好友的看對方存在雲端的
+const myPin = () => localStorage.getItem('pinIcon') || state.profiles.get(state.me?.id)?.pin_icon || 'dot'
+const ownerPin = p => isMine(p) ? myPin() : state.profiles.get(p.ownerId)?.pin_icon || 'dot'
 const ownerName = p => state.profiles.get(p.ownerId)?.display_name || '好友'
 
 // ============================================================
@@ -145,11 +149,13 @@ async function initMap() {
         'circle-stroke-width': 3, 'circle-stroke-color': '#14161a'
       } })
     map.addLayer({ id: 'cluster-count', type: 'symbol', source: 'photos', filter: ['has', 'point_count'],
-      layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-font': ['Noto Sans Bold'], 'text-size': 14 },
-      paint: { 'text-color': '#1a0d05' } })
+      // 數字也畫成圖片，不用下載字型：沒網路、底圖抓不到時，圖釘和數字照樣顯示
+      layout: { 'icon-image': ['concat', 'n|', ['get', 'point_count_abbreviated']], 'icon-allow-overlap': true, 'icon-ignore-placement': true } })
     // 單張照片圖釘：顏色代表是誰拍的
-    map.addLayer({ id: 'pin', type: 'circle', source: 'photos', filter: ['!', ['has', 'point_count']],
-      paint: { 'circle-color': ['get', 'color'], 'circle-radius': 9, 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } })
+    // 單張照片圖釘：圖示是拍照的人選的，顏色代表是誰拍的。圖示用到才畫（樣式|顏色）
+    map.on('styleimagemissing', e => addPinImage(e.id))
+    map.addLayer({ id: 'pin', type: 'symbol', source: 'photos', filter: ['!', ['has', 'point_count']],
+      layout: { 'icon-image': ['get', 'icon'], 'icon-anchor': ['get', 'anchor'], 'icon-allow-overlap': true, 'icon-ignore-placement': true } })
 
     map.on('click', 'clusters', onClusterClick)
     map.on('click', 'pin', e => openPhoto(e.features[0].properties.id))
@@ -171,17 +177,27 @@ function visible() {
   })
 }
 
+// 把圖釘或數字畫成地圖用的圖片（名稱：樣式|顏色，或 n|數字）
+function addPinImage(name) {
+  const [id, arg] = name.split('|')
+  if (!arg || !map || map.hasImage(name)) return
+  const c = id === 'n' ? drawNumber(arg) : drawPin(id, arg, 56)
+  map.addImage(name, c.getContext('2d').getImageData(0, 0, c.width, c.height), { pixelRatio: 2 })
+}
+
 function toGeoJSON(list) {
   return {
     type: 'FeatureCollection',
-    features: list.map(p => ({ type: 'Feature', properties: { id: p.id, color: ownerColor(p) }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }))
+    features: list.map(p => ({ type: 'Feature', properties: { id: p.id, color: ownerColor(p), icon: ownerPin(p) + '|' + ownerColor(p), anchor: pinById(ownerPin(p)).anchor || 'center' }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }))
   }
 }
 
 function render(fit) {
   if (!map) return
   const list = visible()
-  map.getSource('photos')?.setData(toGeoJSON(list))
+  const data = toGeoJSON(list)
+  data.features.forEach(f => addPinImage(f.properties.icon))   // 先畫好圖示再更新地圖，免得圖釘一開始是空的
+  map.getSource('photos')?.setData(data)
   const total = state.photos.length
   $('count').textContent = total ? `${list.length} 張` + (list.length !== total ? ` / 共 ${total}` : '') : '還沒有照片，按＋匯入'
   const noLoc = state.photos.filter(p => p.lat == null && isMine(p))
@@ -568,7 +584,40 @@ function drawMe() {
     $('me-friends').append(tip)
   }
 }
-$('btn-me').onclick = () => { closeSheets(); drawMe(); $('sheet-me').hidden = false }
+$('btn-me').onclick = () => { closeSheets(); drawMe(); drawPinPicker(); $('sheet-me').hidden = false }
+
+// 聚合群組上的數字
+function drawNumber(text) {
+  const c = document.createElement('canvas'); c.width = 80; c.height = 40
+  const g = c.getContext('2d')
+  g.font = 'bold 28px system-ui, -apple-system, "Noto Sans TC", sans-serif'
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#1a0d05'
+  g.fillText(text, 40, 21)
+  return c
+}
+
+// 「我的圖釘」：10 種樣式選一種，好友地圖上看到的也是這個
+function drawPinPicker() {
+  const color = state.profiles.get(state.me?.id)?.color || '#ff7a3d', cur = myPin()
+  $('me-pins').replaceChildren(...PINS.map(pin => {
+    const b = document.createElement('button')
+    b.className = 'pin-choice' + (pin.id === cur ? ' on' : '')
+    b.dataset.pin = pin.id; b.setAttribute('aria-pressed', pin.id === cur); b.title = pin.name
+    const img = drawPin(pin.id, color, 64); img.setAttribute('aria-hidden', 'true')
+    const label = document.createElement('span'); label.textContent = pin.name
+    b.append(img, label)
+    b.onclick = () => choosePin(pin.id)
+    return b
+  }))
+}
+async function choosePin(id) {
+  localStorage.setItem('pinIcon', id)
+  const me = state.profiles.get(state.me?.id)
+  if (me) me.pin_icon = id
+  drawPinPicker(); render(false)
+  try { await cloud.updateMyProfile(state.me.id, { pin_icon: id }); toast('圖釘已換成「' + pinById(id).name + '」') }
+  catch { toast('圖釘已換，好友那邊要等雲端更新後才看得到') }
+}
 $('me-close').onclick = closeSheets
 $('me-add').onclick = async () => {
   const code = $('me-add-code').value.trim()

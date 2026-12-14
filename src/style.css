@@ -88,3 +88,9 @@ button,input,textarea{font:inherit;color:inherit}
 
 #why{position:fixed;left:12px;right:64px;bottom:calc(var(--sb) + 100px);z-index:6;background:rgba(20,22,26,.92);border:1px solid var(--acc);
   border-radius:12px;padding:8px 12px;display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px}
+
+/* 我的圖釘：10 種樣式，一排 5 個 */
+.pin-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.pin-choice{display:grid;justify-items:center;gap:2px;padding:6px 0 4px;border:2px solid var(--line);border-radius:12px;background:transparent;color:inherit;font-size:12px}
+.pin-choice canvas{width:32px;height:32px}
+.pin-choice.on{border-color:var(--acc);background:rgba(255,122,61,.12)}

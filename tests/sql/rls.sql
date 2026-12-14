@@ -45,3 +45,11 @@ select get_share('nope') is null as blocked;
 select name from storage.objects;
 \echo '-- 匿名直接讀照片表（應 0 筆或被拒）'
 select count(*) from photos;
+-- 圖釘樣式
+reset role; set role authenticated; select set_config('request.jwt.claim.sub','33333333-3333-3333-3333-333333333333',false) \g /dev/null
+\echo '-- 換自己的圖釘樣式（應成功）'
+update profiles set pin_icon='star' where id='33333333-3333-3333-3333-333333333333' returning pin_icon;
+\echo '-- 不存在的樣式（應失敗）'
+update profiles set pin_icon='<script>' where id='33333333-3333-3333-3333-333333333333';
+\echo '-- 改別人的圖釘（應 0 列）'
+update profiles set pin_icon='heart' where id='11111111-1111-1111-1111-111111111111' returning pin_icon;

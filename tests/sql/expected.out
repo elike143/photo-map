@@ -107,3 +107,16 @@ ERROR:  new row violates row-level security policy for table "shares"
      0
 (1 row)
 
+-- 換自己的圖釘樣式（應成功）
+ pin_icon 
+----------
+ star
+(1 row)
+
+-- 不存在的樣式（應失敗）
+ERROR:  new row for relation "profiles" violates check constraint "profiles_pin_icon_check"
+-- 改別人的圖釘（應 0 列）
+ pin_icon 
+----------
+(0 rows)
+

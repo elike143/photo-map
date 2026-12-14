@@ -10,10 +10,16 @@ create table if not exists public.profiles (
   display_name text not null default '',
   avatar_url   text,
   color        text not null default '#ff7a3d',           -- 地圖上圖釘的顏色
+  pin_icon     text not null default 'dot',              -- 地圖上圖釘的樣式（10 種選一）
   invite_code  text not null unique
                default upper(substr(md5(random()::text), 1, 6)), -- 加好友用的 6 碼
   created_at   timestamptz not null default now()
 );
+
+alter table public.profiles add column if not exists pin_icon text not null default 'dot';
+alter table public.profiles drop constraint if exists profiles_pin_icon_check;
+alter table public.profiles add constraint profiles_pin_icon_check
+  check (pin_icon in ('dot','pin','camera','heart','star','flower','diamond','flag','paw','mountain'));
 
 -- 有人第一次用 Google 登入時，自動建立他的使用者資料
 create or replace function public.handle_new_user()
