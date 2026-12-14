@@ -47,12 +47,12 @@ function makeRemote() {
   return {
     profiles: [
       { id: ME, display_name: '佑濬', color: '#4da3ff', invite_code: 'BBBBBBBBBB', avatar_url: null },
-      { id: YIRU, display_name: '羿茹', color: '#3ccf8e', invite_code: 'AAAAAAAAAA', avatar_url: null, pin_icon: 'heart' },
+      { id: YIRU, display_name: '羿茹', color: '#3ccf8e', invite_code: 'AAAAAAAAAA', avatar_url: null },
       { id: STRANGER, display_name: '路人', color: '#ffcc33', invite_code: 'CCCCCCCCCC', avatar_url: null }
     ],
     friends: [],   // [a, b]
     photos: [
-      { id: 'aaaaaaaa-0000-0000-0000-000000000001', owner_id: YIRU, taken_at: '2026-12-01T09:00:00Z', lat: 24.15, lng: 120.67, location_source: 'exif', address: '臺中市西區', note: '夕陽', camera: 'Sony A7', lens: null, f_number: 8, exposure: 0.004, iso: 100, focal_length: 35, width: 100, height: 100, image_path: YIRU + '/a1.jpg', thumb_path: YIRU + '/a1_t.jpg', visibility: 'friends', created_at: '2026-12-01T09:00:00Z' },
+      { id: 'aaaaaaaa-0000-0000-0000-000000000001', owner_id: YIRU, taken_at: '2026-12-01T09:00:00Z', lat: 24.15, lng: 120.67, location_source: 'exif', address: '臺中市西區', note: '夕陽', camera: 'Sony A7', lens: null, f_number: 8, exposure: 0.004, iso: 100, focal_length: 35, width: 100, height: 100, image_path: YIRU + '/a1.jpg', thumb_path: YIRU + '/a1_t.jpg', visibility: 'friends', pin_icon: 'heart', created_at: '2026-12-01T09:00:00Z' },
       { id: 'aaaaaaaa-0000-0000-0000-000000000002', owner_id: YIRU, taken_at: '2026-12-02T09:00:00Z', lat: 24.2, lng: 120.7, location_source: 'exif', address: null, note: '', camera: null, lens: null, f_number: null, exposure: null, iso: null, focal_length: null, width: 100, height: 100, image_path: YIRU + '/a2.jpg', thumb_path: YIRU + '/a2_t.jpg', visibility: 'private', created_at: '2026-12-02T09:00:00Z' },
       { id: 'cccccccc-0000-0000-0000-000000000001', owner_id: STRANGER, taken_at: '2026-12-03T09:00:00Z', lat: 23, lng: 120.2, location_source: 'exif', address: null, note: '', camera: null, lens: null, f_number: null, exposure: null, iso: null, focal_length: null, width: 100, height: 100, image_path: STRANGER + '/c1.jpg', thumb_path: STRANGER + '/c1_t.jpg', visibility: 'friends', created_at: '2026-12-03T09:00:00Z' }
     ],
@@ -77,6 +77,7 @@ async function attachMocks(page, R, uid) {
     R.log.push(`${m} ${p}`)
     const who = uid()
     if (p.startsWith('/rest/') && !who && !p.includes('get_share')) return json(r, { message: 'permission denied' }, 401)
+    if (p === '/rest/v1/photos' && R.noPinCol && body && [].concat(body).some(x => 'pin_icon' in x)) return json(r, { code: 'PGRST204', message: "Could not find the 'pin_icon' column of 'photos' in the schema cache" }, 400)
     if (p === '/rest/v1/photos') {
       if (m === 'GET') return json(r, R.photos.filter(x => canSee(R, who, x)))
       if (m === 'POST') { for (const x of [].concat(body)) { if (x.owner_id !== who) return json(r, { message: 'new row violates row-level security policy' }, 403); R.photos = R.photos.filter(y => y.id !== x.id); R.photos.push({ ...x }) } return json(r, [], 201) }
@@ -201,6 +202,23 @@ for (const vp of VIEWPORTS) {
     await dragGrab('#sheet-photo', 250)
     ok(!(await shown(page, '#sheet-photo')), '把手往下拖，照片面板收起')
     await tapMap(page, 121.553333, 25.041667)
+    // 內容在最上面時，從面板中間（照片上）往下拉也能收起
+    const dragAt = async (sel, dist) => {
+      const b = await page.$eval(sel, e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, Math.max(r.y + 20, Math.min(r.y + r.height / 2, innerHeight - 300))] })
+      await page.touchscreen.touchStart(b[0], b[1])
+      for (let i = 1; i <= 8; i++) { await page.touchscreen.touchMove(b[0], b[1] + dist * i / 8); await wait(30) }
+      await page.touchscreen.touchEnd(); await wait(400)
+    }
+    await dragAt('#p-img', 40)
+    ok(await shown(page, '#sheet-photo'), '從照片上往下拉一點點，面板彈回不收起')
+    await dragAt('#p-img', 250)
+    ok(!(await shown(page, '#sheet-photo')), '內容在最上面時，從照片上往下拉就收起面板')
+    await tapMap(page, 121.553333, 25.041667)
+    const scrollable = await page.$eval('#sheet-photo', e => { e.scrollTop = 150; return e.scrollTop })
+    if (scrollable > 0) {
+      await dragAt('#p-exif', 120)
+      ok(await shown(page, '#sheet-photo') && await page.$eval('#sheet-photo', e => e.scrollTop < 150), '內容還沒捲到最上面時，往下拉是捲動內容，不會收起')
+    }
     await page.click('#btn-filter'); await wait(200); await dragGrab('#sheet-filter', 250)
     ok(!(await shown(page, '#sheet-filter')), '日期面板也能往下拖收起')
     await page.click('#btn-filter'); await page.$eval('#f-from', e => (e.value = '2026-12-11')); await page.click('#f-apply'); await wait(300)
@@ -259,6 +277,7 @@ for (const vp of VIEWPORTS) {
     await page.click('#i-save'); await wait(1500)
     ok((await page.evaluate(() => window.__toasts)).some(t => t.includes('上傳失敗')), '上傳失敗時顯示原因')
     R.failUploads = 0
+    R.noPinCol = true   // 模擬還沒跑 photo-pin.sql 的雲端
     await page.click('#btn-me'); await page.click('#me-sync'); await wait(3000); await page.click('#me-close')
     const mine = R.photos.filter(p => p.owner_id === ME)
     ok(mine.length === 3, '重試後 3 張都上傳到雲端')
@@ -267,18 +286,31 @@ for (const vp of VIEWPORTS) {
     await wait(3500)
     ok(mine.filter(p => p.lat != null).every(p => p.address), '地址反查後也同步到雲端')
     ok(await shown(page, '#btn-noloc'), '沒位置的照片會顯示「N 張沒位置」')
-    // 圖釘樣式
+    ok(R.photos.filter(p => p.owner_id === ME).every(p => !('pin_icon' in p)), '雲端還沒加圖釘欄位時，照片照樣上傳')
+    R.noPinCol = false
+    // 圖釘樣式：每張照片各自選，一律黑色
     const icons = () => page.evaluate(async () => Object.fromEntries((await window.__map.getSource('photos').getData()).features.map(f => [f.properties.id, f.properties.icon])))
-    ok(Object.values(await icons()).some(i => i === 'heart|#3ccf8e'), '好友的圖釘用好友選的樣式（愛心）')
-    await page.click('#btn-me'); await wait(300)
-    ok((await page.$$('#me-pins .pin-choice')).length === 10, '「我的」面板有 10 種圖釘可選')
-    await page.click('#me-pins [data-pin="star"]'); await wait(1200)
-    ok(R.profiles.find(x => x.id === ME).pin_icon === 'star', '換圖釘後存到雲端')
-    ok(await page.$eval('#me-pins [data-pin="star"]', e => e.classList.contains('on')), '選中的圖釘有標示')
-    await page.click('#me-close'); await wait(300)
-    const myIds = R.photos.filter(x => x.owner_id === ME).map(x => x.id), ic = await icons()
-    ok(myIds.filter(id => ic[id]).every(id => ic[id] === 'star|#4da3ff'), '自己的圖釘立刻換成星星')
+    let ic = await icons()
+    ok(ic['aaaaaaaa-0000-0000-0000-000000000001'] === 'heart|#3ccf8e', '好友照片的圖釘用他選的樣式（愛心），外框是好友的顏色')
+    ok(Object.entries(ic).filter(([id]) => !id.startsWith('aaaa')).every(([, i]) => i === 'dot|#4da3ff'), '新匯入的照片預設圓點，外框是自己的顏色')
+    await page.evaluate(() => window.__map.jumpTo({ center: [121.553333, 25.041667], zoom: 19 })); await wait(800)
+    await tapMap(page, 121.553333, 25.041667)
+    ok((await page.$$('#p-pins .pin-choice')).length === 10, '照片面板裡有 10 種圖釘可選')
+    ok(!(await shown(page, '#me-pins').catch(() => false)), '「我的」面板不再有圖釘選擇')
+    await page.click('#p-pins [data-pin="star"]'); await wait(1500)
+    ok(await page.$eval('#p-pins [data-pin="star"]', e => e.classList.contains('on')), '選中的圖釘有標示')
+    const starId = R.photos.find(p => p.pin_icon === 'star')?.id
+    ok(!!starId, '換圖釘後存到雲端')
+    ic = await icons()
+    ok(ic[starId] === 'star|#4da3ff', '這張照片的圖釘換成星星')
+    ok(Object.values(ic).includes('dot|#4da3ff') && Object.values(ic).includes('heart|#3ccf8e'), '地圖上同時有不同樣式的圖釘')
     ok(await page.evaluate(() => window.__map.hasImage('star|#4da3ff')), '地圖畫得出新的圖釘')
+    ok(await page.evaluate(() => { const im = window.__map.style.getImage('star|#4da3ff').data, w = im.width, i = ((w / 2 | 0) * w + (w / 2 | 0)) * 4; return im.data[i] < 40 && im.data[i + 1] < 40 && im.data[i + 2] < 40 }), '圖釘本體是黑色')
+    await page.click('#p-close')
+    await page.evaluate(() => window.__map.jumpTo({ center: [120.67, 24.15], zoom: 12 })); await wait(800)
+    await tapMap(page, 120.67, 24.15)
+    ok(!(await shown(page, '#p-pin-row')), '好友的照片不能換圖釘')
+    await page.click('#p-close')
     // 聚合：兩張很近的照片
     await page.evaluate(() => window.__map.jumpTo({ center: [121.55, 25.04], zoom: 10 })); await wait(800)
     const clusters = await page.evaluate(() => window.__map.queryRenderedFeatures({ layers: ['clusters'] }).map(f => f.properties.point_count))
@@ -333,7 +365,7 @@ for (const vp of VIEWPORTS) {
     // 重開 App
     await page.reload({ waitUntil: 'networkidle0' }); await wait(2000)
     ok((await text(page, '#count')).startsWith('3 張'), '重開後照片都還在')
-    ok(Object.values(await icons()).every(i => i.startsWith('star|')), '重開後圖釘樣式還在')
+    ok(Object.values(await icons()).includes('star|#4da3ff'), '重開後圖釘樣式還在')
     // 換邀請碼
     await page.click('#btn-me'); await wait(300)
     await page.click('#me-regen'); await wait(800)

@@ -29,8 +29,8 @@ export const PINS = [
 export const pinById = id => PINS.find(p => p.id === id) || PINS[0]
 export const PIN_IDS = PINS.map(p => p.id)
 
-// 畫一個圖釘：外圈白邊＋陰影，再塗顏色，最後畫白色細節
-export function drawPin(id, color, px = 48) {
+// 畫一個圖釘：外框（預設白色，地圖上用拍照的人的代表色）＋陰影，再塗本體顏色，最後畫白色細節
+export function drawPin(id, color, px = 48, outline = '#fff') {
   const pin = pinById(id)
   const c = document.createElement('canvas'); c.width = c.height = px
   const g = c.getContext('2d'), s = px / 28
@@ -38,7 +38,7 @@ export function drawPin(id, color, px = 48) {
   g.lineJoin = 'round'
   const fill = pin.parts.filter(([k]) => k === 'c').map(([, d]) => new Path2D(d))
   g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 2.5 * s
-  g.strokeStyle = '#fff'; g.lineWidth = 2.6
+  g.strokeStyle = outline; g.lineWidth = 2.6
   fill.forEach(p => g.stroke(p))
   g.shadowColor = 'transparent'
   g.fillStyle = color; fill.forEach(p => g.fill(p))

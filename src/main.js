@@ -103,10 +103,10 @@ async function edit(id, fields, kind = 'update') {
 }
 
 const isMine = p => !CLOUD || p.ownerId === state.me?.id
+// 圖釘：本體一律黑色，外框是拍照的人的代表色（分得出是誰拍的）；樣式每張照片各自選
+const PIN_COLOR = '#1b1b1f'
 const ownerColor = p => (CLOUD ? state.profiles.get(p.ownerId)?.color : null) || '#ff7a3d'
-// 圖釘樣式：自己的以這支手機的選擇為準（雲端還沒存好時也看得到），好友的看對方存在雲端的
-const myPin = () => localStorage.getItem('pinIcon') || state.profiles.get(state.me?.id)?.pin_icon || 'dot'
-const ownerPin = p => isMine(p) ? myPin() : state.profiles.get(p.ownerId)?.pin_icon || 'dot'
+const photoPin = p => pinById(p.pinIcon).id
 const ownerName = p => state.profiles.get(p.ownerId)?.display_name || '好友'
 
 // ============================================================
@@ -181,14 +181,14 @@ function visible() {
 function addPinImage(name) {
   const [id, arg] = name.split('|')
   if (!arg || !map || map.hasImage(name)) return
-  const c = id === 'n' ? drawNumber(arg) : drawPin(id, arg, 56)
+  const c = id === 'n' ? drawNumber(arg) : drawPin(id, PIN_COLOR, 56, arg)
   map.addImage(name, c.getContext('2d').getImageData(0, 0, c.width, c.height), { pixelRatio: 2 })
 }
 
 function toGeoJSON(list) {
   return {
     type: 'FeatureCollection',
-    features: list.map(p => ({ type: 'Feature', properties: { id: p.id, color: ownerColor(p), icon: ownerPin(p) + '|' + ownerColor(p), anchor: pinById(ownerPin(p)).anchor || 'center' }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }))
+    features: list.map(p => ({ type: 'Feature', properties: { id: p.id, icon: photoPin(p) + '|' + ownerColor(p), anchor: pinById(p.pinIcon).anchor || 'center' }, geometry: { type: 'Point', coordinates: [p.lng, p.lat] } }))
   }
 }
 
@@ -267,6 +267,8 @@ async function openPhoto(id) {
   $('p-note').readOnly = !mine
   $('p-note').placeholder = mine ? '寫點什麼…' : '（沒有備註）'
   $('p-private-row').hidden = !CLOUD || !mine
+  $('p-pin-row').hidden = !mine || p.lat == null
+  if (mine) drawPinPicker(p)
   $('p-private').checked = p.visibility === 'private'
   $('p-share').hidden = !CLOUD || p.visibility === 'private'
   $('own-row').querySelectorAll('#p-move,#p-delete').forEach(b => (b.hidden = !mine))
@@ -438,7 +440,7 @@ $('i-save').onclick = async () => {
   for (const p of list) {
     const { imgs, thumbUrl: tu, ...rest } = p
     const photo = { ...rest, note: (p.note || '').trim(), width: imgs.width, height: imgs.height,
-      address: null, visibility: 'friends', createdAt: new Date().toISOString(),
+      address: null, visibility: 'friends', pinIcon: pinById(localStorage.getItem('lastPin')).id, createdAt: new Date().toISOString(),
       ownerId: state.me?.id, pending: CLOUD ? 'upload' : null }
     await db.savePhoto(photo, { image: imgs.image, thumb: imgs.thumb })
     if (tu) urls.set(photo.id + 'thumb', tu)
@@ -584,7 +586,7 @@ function drawMe() {
     $('me-friends').append(tip)
   }
 }
-$('btn-me').onclick = () => { closeSheets(); drawMe(); drawPinPicker(); $('sheet-me').hidden = false }
+$('btn-me').onclick = () => { closeSheets(); drawMe(); $('sheet-me').hidden = false }
 
 // 聚合群組上的數字
 function drawNumber(text) {
@@ -596,14 +598,14 @@ function drawNumber(text) {
   return c
 }
 
-// 「我的圖釘」：10 種樣式選一種，好友地圖上看到的也是這個
-function drawPinPicker() {
-  const color = state.profiles.get(state.me?.id)?.color || '#ff7a3d', cur = myPin()
-  $('me-pins').replaceChildren(...PINS.map(pin => {
+// 照片面板裡的「圖釘樣式」：10 種選一種，只改這張照片
+function drawPinPicker(p) {
+  const cur = photoPin(p)
+  $('p-pins').replaceChildren(...PINS.map(pin => {
     const b = document.createElement('button')
     b.className = 'pin-choice' + (pin.id === cur ? ' on' : '')
     b.dataset.pin = pin.id; b.setAttribute('aria-pressed', pin.id === cur); b.title = pin.name
-    const img = drawPin(pin.id, color, 64); img.setAttribute('aria-hidden', 'true')
+    const img = drawPin(pin.id, PIN_COLOR, 64, ownerColor(p)); img.setAttribute('aria-hidden', 'true')
     const label = document.createElement('span'); label.textContent = pin.name
     b.append(img, label)
     b.onclick = () => choosePin(pin.id)
@@ -611,12 +613,12 @@ function drawPinPicker() {
   }))
 }
 async function choosePin(id) {
-  localStorage.setItem('pinIcon', id)
-  const me = state.profiles.get(state.me?.id)
-  if (me) me.pin_icon = id
-  drawPinPicker(); render(false)
-  try { await cloud.updateMyProfile(state.me.id, { pin_icon: id }); toast('圖釘已換成「' + pinById(id).name + '」') }
-  catch { toast('圖釘已換，好友那邊要等雲端更新後才看得到') }
+  const p = state.current
+  if (!p || !isMine(p)) return
+  localStorage.setItem('lastPin', id)   // 下次匯入的照片預設用這個
+  const cur = await edit(p.id, { pinIcon: id })
+  drawPinPicker(cur || p); render(false)
+  toast('圖釘已換成「' + pinById(id).name + '」')
 }
 $('me-close').onclick = closeSheets
 $('me-add').onclick = async () => {
@@ -726,6 +728,42 @@ document.querySelectorAll('.sheet:not(#share-view) .grab').forEach(grab => {
   }
   grab.addEventListener('pointerup', end)
   grab.addEventListener('pointercancel', end)
+})
+
+// 內容已經捲到最上面時，手指在面板任何地方繼續往下拉，也能收起面板（像手機內建的面板）
+document.querySelectorAll('.sheet:not(#share-view)').forEach(sheet => {
+  let y0 = 0, x0 = 0, t0 = 0, dy = 0, mode = null   // mode：null 還沒決定、'drag' 拖面板、'scroll' 交給捲動
+  sheet.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || e.target.closest('.grab')) { mode = 'scroll'; return }
+    const t = e.touches[0]
+    y0 = t.clientY; x0 = t.clientX; t0 = e.timeStamp; dy = 0
+    const area = e.target.closest('textarea')   // 正在捲動備註框內的文字時不要收
+    mode = sheet.scrollTop > 0 || (area && area.scrollTop > 0) ? 'scroll' : null
+  }, { passive: true })
+  sheet.addEventListener('touchmove', e => {
+    if (mode === 'scroll') return
+    const t = e.touches[0], d = t.clientY - y0
+    if (mode === null) {
+      if (Math.abs(d) < 6 && Math.abs(t.clientX - x0) < 6) return
+      mode = d > 0 && Math.abs(d) > Math.abs(t.clientX - x0) && sheet.scrollTop <= 0 ? 'drag' : 'scroll'
+      if (mode === 'drag') { sheet.classList.remove('settle'); sheet.classList.add('dragging') }
+    }
+    if (mode !== 'drag') return
+    e.preventDefault()   // 不讓畫面跟著捲（iOS 的彈跳）
+    dy = Math.max(0, d)
+    sheet.style.transform = `translateY(${dy}px)`
+  }, { passive: false })
+  const end = e => {
+    if (mode !== 'drag') { mode = null; return }
+    mode = null; sheet.classList.remove('dragging')
+    const fast = dy > 30 && dy / Math.max(1, e.timeStamp - t0) > 0.5
+    const closed = (dy > 100 || fast) && dismissSheet(sheet)
+    sheet.classList.add('settle')
+    sheet.style.transform = ''
+    if (closed) sheet.classList.remove('settle')
+  }
+  sheet.addEventListener('touchend', end)
+  sheet.addEventListener('touchcancel', end)
 })
 
 function closeSheets() {

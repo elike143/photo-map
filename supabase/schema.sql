@@ -139,10 +139,15 @@ create table if not exists public.photos (
   image_path      text not null,   -- 雲端儲存位置：<owner_id>/<id>.jpg
   thumb_path      text not null,   -- 縮圖：<owner_id>/<id>_t.jpg
   visibility      text not null default 'friends' check (visibility in ('friends', 'private')),
+  pin_icon        text not null default 'dot',   -- 這張照片在地圖上的圖釘樣式（10 種選一）
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
 );
 create index if not exists photos_owner_idx on public.photos (owner_id);
+alter table public.photos add column if not exists pin_icon text not null default 'dot';
+alter table public.photos drop constraint if exists photos_pin_icon_check;
+alter table public.photos add constraint photos_pin_icon_check
+  check (pin_icon in ('dot','pin','camera','heart','star','flower','diamond','flag','paw','mountain'));
 -- 文字欄位長度上限，避免資料庫被灌爆
 alter table public.photos drop constraint if exists photos_text_length;
 alter table public.photos add constraint photos_text_length check (

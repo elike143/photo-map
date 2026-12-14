@@ -30,10 +30,14 @@ const FIELDS = [
   ['locationSource', 'location_source'], ['address', 'address'], ['note', 'note'], ['camera', 'camera'],
   ['lens', 'lens'], ['fNumber', 'f_number'], ['exposure', 'exposure'], ['iso', 'iso'],
   ['focalLength', 'focal_length'], ['width', 'width'], ['height', 'height'], ['imagePath', 'image_path'],
-  ['thumbPath', 'thumb_path'], ['visibility', 'visibility'], ['createdAt', 'created_at']
+  ['thumbPath', 'thumb_path'], ['visibility', 'visibility'], ['createdAt', 'created_at'], ['pinIcon', 'pin_icon']
 ]
-const toRow = p => Object.fromEntries(FIELDS.map(([a, b]) => [b, p[a] ?? null]).filter(([b, v]) => !(b === 'note' && v == null)))
-const fromRow = r => Object.fromEntries(FIELDS.map(([a, b]) => [a, r[b]]))
+const toRow = p => ({ ...Object.fromEntries(FIELDS.map(([a, b]) => [b, p[a] ?? null]).filter(([b, v]) => !(b === 'note' && v == null))), pin_icon: p.pinIcon || 'dot' })
+// 雲端還沒加 pin_icon 欄位（還沒跑 supabase/photo-pin.sql）時，先不送這欄，照片照樣上傳
+let noPinColumn = false
+const missingPin = e => /pin_icon/.test(e?.message || '') && !noPinColumn && (noPinColumn = true)
+const dropPin = row => { if (noPinColumn) delete row.pin_icon; return row }
+const fromRow = r => Object.fromEntries(FIELDS.filter(([, b]) => b in r).map(([a, b]) => [a, r[b]]))   // 雲端沒有的欄位不要蓋掉手機上的
 
 // ---------- 同步 ----------
 let running = null
@@ -42,6 +46,7 @@ export let lastError = null   // 最近一次上傳失敗的原因，顯示給�
 export function sync(onChange) {
   if (running) { running.again = true; return running.p }
   running = { again: false }
+  noPinColumn = false   // 每輪重新確認一次，雲端補上欄位後就會恢復送出
   running.p = (async () => {
     try {
       do { running.again = false; await syncOnce(onChange) } while (running.again)
@@ -81,15 +86,18 @@ async function syncOnce(onChange) {
           const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: false })
           if (error && !/exist|duplicate/i.test(error.message) && String(error.statusCode) !== '409') throw error
         }
-        const { error } = await sb.from('photos').upsert(toRow(p))
+        let { error } = await sb.from('photos').upsert(dropPin(toRow(p)))
+        if (missingPin(error)) ({ error } = await sb.from('photos').upsert(dropPin(toRow(p))))
         if (error) throw error
         await finish(p, { imagePath: p.imagePath, thumbPath: p.thumbPath })
       } else if (p.pending === 'update') {
         const r = toRow(p)
-        const { error } = await sb.from('photos').update({
+        const fields = () => dropPin({
           lat: r.lat, lng: r.lng, location_source: r.location_source, address: r.address,
-          note: r.note ?? '', visibility: r.visibility, updated_at: new Date().toISOString()
-        }).eq('id', p.id)
+          note: r.note ?? '', visibility: r.visibility, pin_icon: r.pin_icon ?? 'dot', updated_at: new Date().toISOString()
+        })
+        let { error } = await sb.from('photos').update(fields()).eq('id', p.id)
+        if (missingPin(error)) ({ error } = await sb.from('photos').update(fields()).eq('id', p.id))
         if (error) throw error
         await finish(p, {})
       }
