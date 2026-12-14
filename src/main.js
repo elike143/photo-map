@@ -5,7 +5,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import * as db from './db.js'
 import { readExif, exifLine } from './exif.js'
 import { makeImages } from './image.js'
-import { reverseGeocode } from './geocode.js'
+import { reverseGeocode, searchPlace } from './geocode.js'
 import { CLOUD } from './config.js'
 import * as cloud from './cloud.js'
 import { PINS, pinById, drawPin } from './pins.js'
@@ -468,6 +468,7 @@ $('i-save').onclick = async () => {
 function startPick(done, cancel) {
   state.pick = { done, cancel }
   $('pick-banner').hidden = false
+  $('pick-q').value = ''; $('pick-results').replaceChildren()
   $('btn-add').hidden = true
   map.getCanvas().style.cursor = 'crosshair'
 }
@@ -482,6 +483,32 @@ function onMapClickForPick(e) {
   const { done } = state.pick
   endPick()
   done(e.lngLat.lat, e.lngLat.lng)
+}
+// 輸入地址找位置：選一筆結果就把照片放在那裡
+$('pick-search').onsubmit = async e => {
+  e.preventDefault()
+  const q = $('pick-q').value.trim()
+  if (!q) return
+  if (!navigator.onLine) return toast('沒有網路，請直接在地圖上點')
+  $('pick-q').blur()
+  const box = $('pick-results'), msg = t => { const d = document.createElement('div'); d.className = 'quiet'; d.textContent = t; box.replaceChildren(d) }
+  msg('搜尋中…')
+  try {
+    const list = await searchPlace(q)
+    if (!state.pick) return
+    if (!list.length) return msg('找不到這個地址，換個寫法試試（例如加上縣市），或直接在地圖上點')
+    box.replaceChildren(...list.map(x => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = x.label
+      b.onclick = () => {
+        if (!state.pick) return
+        const { done } = state.pick
+        endPick()
+        map.flyTo({ center: [x.lng, x.lat], zoom: Math.max(map.getZoom(), 16) })
+        done(x.lat, x.lng)
+      }
+      return b
+    }))
+  } catch (err) { msg(err.message || '搜尋失敗') }
 }
 $('pick-cancel').onclick = () => {
   const c = state.pick?.cancel
@@ -634,15 +661,16 @@ function cleanInviteCode(raw) {
 }
 $('me-add').onclick = async () => {
   const code = cleanInviteCode($('me-add-code').value)
-  if (code.length === 6) return toast('這是舊的 6 碼邀請碼，已經失效了。請朋友打開「我的」看新的 10 碼邀請碼')
-  if (code.length !== 10) return toast(`邀請碼是 10 個字（0-9、A-F），你輸入了 ${code.length} 個`)
+  if (code.length !== 10 && code.length !== 6) return toast(`邀請碼是 10 個字（0-9、A-F），你輸入了 ${code.length} 個`)
   if (!navigator.onLine) return toast('要有網路才能加好友')
   try {
     const f = await cloud.addFriend(code)
     $('me-add-code').value = ''
     toast(`已和 ${f.display_name} 成為好友`)
     await syncNow(); drawMe()
-  } catch (e) { toast(e.message) }
+  } catch (e) {
+    toast(code.length === 6 && /找不到/.test(e.message) ? '這是舊的 6 碼邀請碼，已經失效了。請朋友打開「我的」看新的 10 碼邀請碼' : e.message)
+  }
 }
 $('me-invite').onclick = async () => {
   const code = state.profiles.get(state.me.id)?.invite_code
@@ -659,7 +687,10 @@ $('me-regen').onclick = async () => {
     const me = state.profiles.get(state.me.id)
     if (me) me.invite_code = code
     drawMe(); toast('邀請碼已換新')
-  } catch (e) { toast('失敗：' + e.message) }
+  } catch (e) {
+    // 雲端資料庫還沒套用新版 schema.sql 時，找不到這個功能
+    toast(/regenerate_invite_code|function|schema cache/i.test(e.message) ? '雲端資料庫還沒更新：請到 Supabase 重新執行 schema.sql' : '失敗：' + e.message)
+  }
 }
 $('me-sync').onclick = syncNow
 $('me-logout').onclick = async () => {

@@ -56,8 +56,12 @@
 </div>
 
 <div id="pick-banner" hidden>
-  <span>在地圖上點一下，放這張照片的位置</span>
-  <button id="pick-cancel" class="link">取消</button>
+  <div class="pick-head"><span>在地圖上點一下，或輸入地址</span><button id="pick-cancel" class="link">取消</button></div>
+  <form id="pick-search" class="pick-search">
+    <input id="pick-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="例如：台北車站、忠孝東路四段1號">
+    <button class="btn small">搜尋</button>
+  </form>
+  <div id="pick-results"></div>
 </div>
 
 <button id="btn-add" class="fab" aria-label="匯入照片">＋</button>

@@ -30,6 +30,21 @@ export async function reverseGeocode(lat, lng) {
   } catch { return null }
 }
 
+// 輸入地址或地名找位置（最多 5 筆）。照 Nominatim 規定：按搜尋才查，不做邊打邊查
+export async function searchPlace(q) {
+  q = String(q || '').trim()
+  if (!q) return []
+  if (!(await isEnabled())) throw new Error('地址搜尋暫時關閉')
+  const wait = Math.max(0, last + 1100 - Date.now())
+  last = Date.now() + wait
+  if (wait) await new Promise(r => setTimeout(r, wait))
+  const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=zh-TW&q=${encodeURIComponent(q)}`
+  const r = await fetch(u)
+  if (!r.ok) throw new Error('搜尋失敗，請稍後再試')
+  return (await r.json()).map(j => ({ lat: +j.lat, lng: +j.lon, label: shorten(j) || j.display_name }))
+    .filter(x => isFinite(x.lat) && isFinite(x.lng))
+}
+
 // 台灣的門牌資料有的已經帶「號」（例如 233號），有的只有數字
 const houseNo = n => !n ? '' : /號$/.test(n) ? n : n + '號'
 

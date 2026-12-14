@@ -70,6 +70,7 @@ async function attachMocks(page, R, uid) {
   page.on('request', r => {
     const u = new URL(r.url()), m = r.method()
     if (u.hostname === 'tiles.openfreemap.org') return u.pathname.startsWith('/styles') ? json(r, { version: 8, sources: {}, layers: [{ id: 'bg', type: 'background', paint: { 'background-color': '#cfd6dd' } }] }) : r.respond({ status: 404, headers: cors, body: '' })
+    if (u.hostname === 'nominatim.openstreetmap.org' && u.pathname === '/search') return json(r, u.searchParams.get('q').includes('不存在') ? [] : [{ lat: '25.0478', lon: '121.5170', name: '臺北車站', address: { city: '臺北市', suburb: '中正區', road: '忠孝西路一段' } }])
     if (u.hostname === 'nominatim.openstreetmap.org') return json(r, { name: '', address: { city: '臺北市', suburb: '大安區', road: '忠孝東路四段', house_number: '1號' } })
     if (u.hostname !== 'fake.supabase.co') return r.continue()
     if (m === 'OPTIONS') return r.respond({ status: 204, headers: cors, body: '' })
@@ -101,6 +102,7 @@ async function attachMocks(page, R, uid) {
       const s = { token: 'tok' + (R.shares.length + 1), photo_id: body.photo_id, created_by: who }; R.shares.push(s); return json(r, { token: s.token }, 201)
     }
     if (p === '/auth/v1/logout') return r.respond({ status: 204, headers: cors, body: '' })
+    if (p === '/rest/v1/rpc/regenerate_invite_code' && R.oldSchema) return json(r, { code: 'PGRST202', message: 'Could not find the function public.regenerate_invite_code without parameters in the schema cache' }, 404)
     if (p === '/rest/v1/rpc/regenerate_invite_code') { const me = R.profiles.find(x => x.id === who); me.invite_code = 'NEWCODE001'; return json(r, me.invite_code) }
     if (p === '/rest/v1/rpc/delete_my_account') {
       R.deleted = who; R.photos = R.photos.filter(x => x.owner_id !== who); R.profiles = R.profiles.filter(x => x.id !== who)
@@ -186,6 +188,15 @@ for (const vp of VIEWPORTS) {
     ok(await shown(page, '#pick-banner'), '按「在地圖上點」進入選位置模式')
     await page.mouse.click(vp.width / 2, vp.height / 2); await wait(300)
     ok((await page.$$eval('#i-list .meta', es => es.map(e => e.innerText).join())).includes('已手動放位置'), '點地圖後位置放好')
+    // 改用輸入地址放位置
+    await page.click('#i-list .item .btn')
+    ok(await shown(page, '#pick-q'), '選位置時有輸入地址的欄位')
+    await page.type('#pick-q', '不存在的地方'); await page.keyboard.press('Enter'); await wait(1500)
+    ok((await text(page, '#pick-results')).includes('找不到'), '找不到地址時有說明')
+    await page.$eval('#pick-q', e => (e.value = '')); await page.type('#pick-q', '台北車站'); await page.click('#pick-search .btn'); await wait(1500)
+    ok((await page.$$('#pick-results button')).length === 1 && (await text(page, '#pick-results button')).includes('臺北車站'), '輸入地址會列出找到的地點')
+    await page.click('#pick-results button'); await wait(500)
+    ok(!(await shown(page, '#pick-banner')) && await shown(page, '#sheet-import'), '選了地點就放好，回到匯入畫面')
     await page.click('#i-save'); await wait(2500)
     ok((await text(page, '#count')) === '2 張', '存檔後地圖顯示 2 張')
     ok(await layoutOk(page), '上方按鈕不重疊、不超出畫面')
@@ -230,6 +241,7 @@ for (const vp of VIEWPORTS) {
     // 沒有 EXIF 的照片：照片卡明講沒有相機資訊，不是整塊空白
     await page.click('#p-close')
     const manual = (await idb(page)).find(p => p.locationSource === 'manual')
+    ok(Math.abs(manual.lat - 25.0478) < 1e-6 && Math.abs(manual.lng - 121.517) < 1e-6, '用地址放的位置有存下來')
     await page.evaluate(([lng, lat]) => window.__map.jumpTo({ center: [lng, lat], zoom: 18 }), [manual.lng, manual.lat]); await wait(800)
     await tapMap(page, manual.lng, manual.lat)
     const ex = await text(page, '#p-exif')
@@ -390,6 +402,10 @@ for (const vp of VIEWPORTS) {
     ok(Object.values(await icons()).includes('star|#4da3ff'), '重開後圖釘樣式還在')
     // 換邀請碼
     await page.click('#btn-me'); await wait(300)
+    R.oldSchema = true
+    await page.click('#me-regen'); await wait(800)
+    ok((await text(page, '#toast')).includes('重新執行 schema.sql'), '雲端資料庫還沒更新時，換邀請碼會說明要重跑 schema.sql')
+    R.oldSchema = false
     await page.click('#me-regen'); await wait(800)
     ok((await text(page, '#me-code')) === 'NEWCODE001', '換新邀請碼後顯示新碼')
     // 刪除帳號：先刪雲端檔案，再刪帳號，手機上的資料也清掉
