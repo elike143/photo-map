@@ -1,8 +1,8 @@
  display_name | length 
 --------------+--------
- 佑濬         |      6
- 羿茹         |      6
- 路人         |      6
+ 佑濬         |     10
+ 羿茹         |     10
+ 路人         |     10
 (3 rows)
 
               set_config              
@@ -10,6 +10,8 @@
  11111111-1111-1111-1111-111111111111
 (1 row)
 
+-- 照片檔案位置指向別處（應失敗）
+ERROR:  new row violates row-level security policy for table "photos"
 -- 冒名上傳到別人資料夾（應失敗）
 ERROR:  new row violates row-level security policy for table "objects"
 -- 冒名以別人身分新增照片（應失敗）
@@ -25,6 +27,17 @@ ERROR:  new row violates row-level security policy for table "photos"
      0
 (1 row)
 
+-- 用 anon 呼叫 are_friends（應被拒）
+ERROR:  permission denied for function are_friends
+-- 輸錯邀請碼（應回傳空值）
+ not_found 
+-----------
+ t
+(1 row)
+
+-- 自己改邀請碼或改成奇怪顏色（應被拒）
+ERROR:  permission denied for table profiles
+ERROR:  new row for relation "profiles" violates check constraint "profiles_color_format"
  display_name 
 --------------
  羿茹
@@ -37,9 +50,9 @@ ERROR:  new row violates row-level security policy for table "photos"
 (1 row)
 
 -- 好友讀檔案（應只有 a1）
-                    name                     
----------------------------------------------
- 11111111-1111-1111-1111-111111111111/a1.jpg
+                                     name                                      
+-------------------------------------------------------------------------------
+ 11111111-1111-1111-1111-111111111111/aaaaaaaa-0000-0000-0000-000000000001.jpg
 (1 row)
 
 -- 好友改照片（應 0 列）
@@ -48,6 +61,14 @@ ERROR:  new row violates row-level security policy for table "shares"
  length 
 --------
      32
+(1 row)
+
+-- 偽造一筆照片指向羿茹的私人照片檔（應失敗）
+ERROR:  new row violates row-level security policy for table "photos"
+-- 好友讀羿茹私人照片檔（應 0）
+ count 
+-------
+     0
 (1 row)
 
 -- 看得到的使用者
@@ -96,17 +117,13 @@ ERROR:  new row violates row-level security policy for table "shares"
 (1 row)
 
 -- 匿名讀檔案（應只有被分享的 a1）
-                    name                     
----------------------------------------------
- 11111111-1111-1111-1111-111111111111/a1.jpg
+                                     name                                      
+-------------------------------------------------------------------------------
+ 11111111-1111-1111-1111-111111111111/aaaaaaaa-0000-0000-0000-000000000001.jpg
 (1 row)
 
 -- 匿名直接讀照片表（應 0 筆或被拒）
- count 
--------
-     0
-(1 row)
-
+ERROR:  permission denied for table photos
 -- 換自己的圖釘樣式（應成功）
  pin_icon 
 ----------
@@ -119,4 +136,39 @@ ERROR:  new row for relation "profiles" violates check constraint "profiles_pin_
  pin_icon 
 ----------
 (0 rows)
+
+-- 解除好友後，佑濬建的分享連結失效（應 t）
+ blocked 
+---------
+ t
+(1 row)
+
+-- 匿名讀檔案（應 0）
+ count 
+-------
+     0
+(1 row)
+
+-- 羿茹看得到並刪除佑濬替她照片建的連結（應 1 / DELETE 1）
+              set_config              
+--------------------------------------
+ 11111111-1111-1111-1111-111111111111
+(1 row)
+
+ count 
+-------
+     1
+(1 row)
+
+-- 過期的連結（應 t）
+ blocked 
+---------
+ t
+(1 row)
+
+-- 邀請碼長度
+ length 
+--------
+     10
+(1 row)
 

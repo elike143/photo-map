@@ -1,6 +1,23 @@
 // 用 OpenStreetMap 的 Nominatim 反查地址；它規定每秒最多查一次，所以排隊
+// 使用規範要求能「不更新 App 就關掉」：雲端 app_settings 的 geocode_enabled 設成 false 就停止查詢
+import { sb } from './cloud.js'
+
 let last = 0
+let enabled = null   // 每次打開 App 只問一次雲端
+async function isEnabled() {
+  if (enabled !== null) return enabled
+  enabled = true
+  if (sb) {
+    try {
+      const { data } = await sb.from('app_settings').select('value').eq('key', 'geocode_enabled').maybeSingle()
+      if (data && data.value === false) enabled = false
+    } catch { /* 查不到開關就照常使用 */ }
+  }
+  return enabled
+}
+
 export async function reverseGeocode(lat, lng) {
+  if (!(await isEnabled())) return null
   const wait = Math.max(0, last + 1100 - Date.now())
   last = Date.now() + wait
   if (wait) await new Promise(r => setTimeout(r, wait))

@@ -47,6 +47,7 @@ button,input,textarea{font:inherit;color:inherit}
 .btn.danger{color:var(--bad)}
 .btn.wide{width:100%}
 .btn.small{min-height:38px;font-size:14px;flex:0 0 auto}
+.link.danger{color:var(--bad)}
 .link{background:none;border:0;color:var(--acc);font-weight:600;min-height:44px;padding:0 4px}
 .field{display:grid;gap:4px;font-size:14px;color:var(--mut);flex:1}
 .field input,.field textarea{background:#14161a;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:16px;color:var(--ink);width:100%}
