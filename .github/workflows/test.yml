@@ -1,0 +1,39 @@
+# 自動化測試：開 PR 時會跑；部署前也會先跑（deploy.yml 呼叫這份），沒過就不部署
+name: Tests
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    services:
+      # 資料庫權限測試用的 Postgres（跟 Supabase 一樣是 16 版）
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 資料庫權限測試
+        run: npm run test:sql
+      - name: 端對端測試（手機尺寸）
+        run: npm test

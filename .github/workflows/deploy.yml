@@ -1,4 +1,4 @@
-# 推到 main 就自動打包並發布到 GitHub Pages
+# 推到 main 就先跑測試，通過後自動打包並發布到 GitHub Pages
 # actions 釘在 commit SHA（後面註解是對應版本），避免別人改掉 tag 後自動跑到被竄改的程式
 name: Deploy to GitHub Pages
 on:
@@ -10,7 +10,12 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read

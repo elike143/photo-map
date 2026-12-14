@@ -14,6 +14,15 @@ const dbp = openDB('photo-map', 2, {
   }
 })
 
+// 向瀏覽器申請「持久儲存」：沒申請的話，iOS 在空間不足或久沒打開時可能自動清掉資料，
+// 還沒上傳的照片就會不見。加到主畫面的 App 比較容易被核准；不支援或被拒絕都不影響使用。
+export const persisted = (async () => {
+  try {
+    if (!navigator.storage?.persist) return false
+    return (await navigator.storage.persisted()) || (await navigator.storage.persist())
+  } catch { return false }
+})()
+
 export async function allPhotos() { return (await dbp).getAll('photos') }
 export async function putPhoto(photo) { return (await dbp).put('photos', photo) }
 export async function getPhoto(id) { return (await dbp).get('photos', id) }
