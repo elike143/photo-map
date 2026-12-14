@@ -145,7 +145,13 @@ async function importFiles(page, files) {
   await wait(300)
 }
 const project = (page, lng, lat) => page.evaluate((lng, lat) => { const q = window.__map.project([lng, lat]); return [q.x, q.y] }, lng, lat)
-async function tapMap(page, lng, lat) { const [x, y] = await project(page, lng, lat); await page.mouse.click(x, y); await wait(700) }
+// 等地圖移動、畫完（GitHub 的機器比較慢，圖釘還沒畫出來就點會點不到）
+const mapIdle = page => page.evaluate(() => new Promise(ok => {
+  const m = window.__map
+  if (m.loaded() && !m.isMoving() && m.areTilesLoaded()) return ok()
+  const t = setTimeout(ok, 5000); m.once('idle', () => { clearTimeout(t); ok() })
+}))
+async function tapMap(page, lng, lat) { await mapIdle(page); const [x, y] = await project(page, lng, lat); await page.mouse.click(x, y); await wait(700) }
 async function layoutOk(page) {
   return page.evaluate(() => {
     const vis = [...document.querySelectorAll('#topbar .chip')].filter(e => !e.hidden)
