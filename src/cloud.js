@@ -62,9 +62,14 @@ async function syncOnce(onChange) {
     if (p.ownerId !== user.id || !p.pending) continue
     try {
       if (p.pending === 'delete') {
+        // 先刪檔案再刪資料：檔案刪失敗就整筆留到下次重試，不會留下沒人管的檔案
+        const paths = [p.imagePath, p.thumbPath].filter(Boolean)
+        if (paths.length) {
+          const rm = await sb.storage.from(BUCKET).remove(paths)
+          if (rm.error) throw rm.error
+        }
         const { error } = await sb.from('photos').delete().eq('id', p.id)
         if (error) throw error
-        await sb.storage.from(BUCKET).remove([p.imagePath, p.thumbPath].filter(Boolean))
         await db.deletePhotoLocal(p.id)
       } else if (p.pending === 'upload') {
         const b = await db.getBlobs(p.id)
@@ -155,6 +160,13 @@ export async function download(p, which) {
 export async function addFriend(code) {
   const { data, error } = await sb.rpc('add_friend', { code })
   if (error) throw new Error(error.message)
+  if (!data?.id) throw new Error('找不到這個邀請碼')
+  return data
+}
+// 換一組新的邀請碼，舊的立刻失效
+export async function regenerateInviteCode() {
+  const { data, error } = await sb.rpc('regenerate_invite_code')
+  if (error) throw new Error(error.message)
   return data
 }
 export async function removeFriend(me, friendId) {
@@ -169,7 +181,12 @@ export async function updateMyProfile(id, fields) {
 
 // ---------- 分享 ----------
 export async function shareLink(photoId, me) {
-  let { data } = await sb.from('shares').select('token').eq('photo_id', photoId).eq('created_by', me).maybeSingle()
+  let { data } = await sb.from('shares').select('token, expires_at').eq('photo_id', photoId).eq('created_by', me).maybeSingle()
+  // 過期的連結（180 天）刪掉重建一個新的
+  if (data?.expires_at && new Date(data.expires_at) <= new Date()) {
+    await sb.from('shares').delete().eq('token', data.token)
+    data = null
+  }
   if (!data) {
     const res = await sb.from('shares').insert({ photo_id: photoId }).select('token').single()
     if (res.error) throw new Error(res.error.message)
@@ -182,4 +199,20 @@ export async function getShare(token) {
   if (error || !data) return null
   const { data: blob } = await sb.storage.from(BUCKET).download(data.image_path)
   return { ...data, blob }
+}
+
+// ---------- 刪除帳號 ----------
+// 先刪掉雲端上自己的所有照片檔，再刪帳號（資料庫會連帶刪除照片、好友、分享連結）
+export async function deleteAccount(me) {
+  for (;;) {
+    const { data, error } = await sb.storage.from(BUCKET).list(me, { limit: 1000 })
+    if (error) throw new Error(error.message)
+    if (!data.length) break
+    const rm = await sb.storage.from(BUCKET).remove(data.map(f => `${me}/${f.name}`))
+    if (rm.error) throw new Error(rm.error.message)
+  }
+  const { error } = await sb.rpc('delete_my_account')
+  if (error) throw new Error(error.message)
+  await sb.auth.signOut().catch(() => {})
+  await db.clearAll()
 }

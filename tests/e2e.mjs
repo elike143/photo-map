@@ -26,8 +26,8 @@ const idb = p => p.evaluate(() => new Promise(ok => { const q = indexedDB.open('
 
 // ---------- 打包兩個版本：單機版、雲端版（指向假的 Supabase） ----------
 console.log('打包中…')
-execSync(`npx vite build --outDir ${OUT}/local/photo-map --emptyOutDir`, { cwd: ROOT, stdio: 'ignore', env: { ...process.env, VITE_SUPABASE_URL: '', VITE_SUPABASE_KEY: '' } })
-execSync(`npx vite build --outDir ${OUT}/cloud/photo-map --emptyOutDir`, { cwd: ROOT, stdio: 'ignore', env: { ...process.env, VITE_SUPABASE_URL: 'https://fake.supabase.co', VITE_SUPABASE_KEY: 'sb_publishable_test' } })
+execSync(`npx vite build --outDir ${OUT}/local/photo-map --emptyOutDir`, { cwd: ROOT, stdio: 'ignore', env: { ...process.env, VITE_SUPABASE_URL: '', VITE_SUPABASE_KEY: '', VITE_EXPOSE_MAP: '1' } })
+execSync(`npx vite build --outDir ${OUT}/cloud/photo-map --emptyOutDir`, { cwd: ROOT, stdio: 'ignore', env: { ...process.env, VITE_SUPABASE_URL: 'https://fake.supabase.co', VITE_SUPABASE_KEY: 'sb_publishable_test', VITE_EXPOSE_MAP: '1' } })
 
 function serve(dir, port) {
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' }
@@ -46,9 +46,9 @@ const ME = '22222222-2222-2222-2222-222222222222', YIRU = '11111111-1111-1111-11
 function makeRemote() {
   return {
     profiles: [
-      { id: ME, display_name: '佑濬', color: '#4da3ff', invite_code: 'BBBBBB', avatar_url: null },
-      { id: YIRU, display_name: '羿茹', color: '#3ccf8e', invite_code: 'AAAAAA', avatar_url: null, pin_icon: 'heart' },
-      { id: STRANGER, display_name: '路人', color: '#ffcc33', invite_code: 'CCCCCC', avatar_url: null }
+      { id: ME, display_name: '佑濬', color: '#4da3ff', invite_code: 'BBBBBBBBBB', avatar_url: null },
+      { id: YIRU, display_name: '羿茹', color: '#3ccf8e', invite_code: 'AAAAAAAAAA', avatar_url: null, pin_icon: 'heart' },
+      { id: STRANGER, display_name: '路人', color: '#ffcc33', invite_code: 'CCCCCCCCCC', avatar_url: null }
     ],
     friends: [],   // [a, b]
     photos: [
@@ -88,7 +88,7 @@ async function attachMocks(page, R, uid) {
     if (p === '/rest/v1/friendships' && m === 'DELETE') { R.friends = R.friends.filter(([a, b]) => !((a === q('user_a') && b === q('user_b')) || (b === q('user_a') && a === q('user_b')))); return json(r, []) }
     if (p === '/rest/v1/rpc/add_friend') {
       const t = R.profiles.find(x => x.invite_code === String(body.code).trim().toUpperCase())
-      if (!t) return json(r, { message: '找不到這個邀請碼' }, 400)
+      if (!t) return json(r, null)   // 跟真的資料庫一樣：找不到回傳空值
       if (t.id === who) return json(r, { message: '這是你自己的邀請碼' }, 400)
       if (!areFriends(R, who, t.id)) R.friends.push([who, t.id])
       return json(r, t)
@@ -98,6 +98,17 @@ async function attachMocks(page, R, uid) {
       const ph = R.photos.find(x => x.id === body.photo_id)
       if (!ph || ph.visibility !== 'friends' || !canSee(R, who, ph)) return json(r, { message: 'new row violates row-level security policy' }, 403)
       const s = { token: 'tok' + (R.shares.length + 1), photo_id: body.photo_id, created_by: who }; R.shares.push(s); return json(r, { token: s.token }, 201)
+    }
+    if (p === '/auth/v1/logout') return r.respond({ status: 204, headers: cors, body: '' })
+    if (p === '/rest/v1/rpc/regenerate_invite_code') { const me = R.profiles.find(x => x.id === who); me.invite_code = 'NEWCODE001'; return json(r, me.invite_code) }
+    if (p === '/rest/v1/rpc/delete_my_account') {
+      R.deleted = who; R.photos = R.photos.filter(x => x.owner_id !== who); R.profiles = R.profiles.filter(x => x.id !== who)
+      R.friends = R.friends.filter(f => !f.includes(who)); return json(r, null)
+    }
+    if (p === '/rest/v1/app_settings') return json(r, R.geocodeOff ? { value: false } : { value: true })
+    if (p === '/storage/v1/object/list/photos') {
+      const pre = body.prefix.replace(/\/$/, '') + '/'
+      return json(r, [...R.files].filter(f => f.startsWith(pre)).slice(0, body.limit || 100).map(f => ({ name: f.slice(pre.length), id: f })))
     }
     if (p === '/rest/v1/rpc/get_share') {
       const s = R.shares.find(x => x.token === body.t), ph = s && R.photos.find(x => x.id === s.photo_id && x.visibility === 'friends')
@@ -112,7 +123,7 @@ async function attachMocks(page, R, uid) {
         R.files.add(key); return json(r, { Key: 'photos/' + key })
       }
       if (m === 'GET') return r.respond({ status: 200, contentType: 'image/jpeg', headers: cors, body: jpg })
-      if (m === 'DELETE') return json(r, [])
+      if (m === 'DELETE') { for (const k of body?.prefixes || []) R.files.delete(k); return json(r, []) }
     }
     return json(r, { message: `unmocked ${m} ${p}` }, 404)
   })
@@ -226,12 +237,12 @@ for (const vp of VIEWPORTS) {
     ok((await text(page, '#count')).includes('還沒有照片'), '還不是好友時，看不到別人的照片')
     // 加好友
     await page.click('#btn-me'); await wait(300)
-    ok((await text(page, '#me-code')) === 'BBBBBB', '顯示自己的邀請碼')
-    await page.type('#me-add-code', 'bbbbbb'); await page.click('#me-add'); await wait(600)
+    ok((await text(page, '#me-code')) === 'BBBBBBBBBB', '顯示自己的邀請碼')
+    await page.type('#me-add-code', 'bbbbbbbbbb'); await page.click('#me-add'); await wait(600)
     ok((await text(page, '#toast')).includes('自己的邀請碼'), '輸入自己的邀請碼會被擋')
-    await page.$eval('#me-add-code', e => (e.value = '')); await page.type('#me-add-code', 'zzzzzz'); await page.click('#me-add'); await wait(600)
+    await page.$eval('#me-add-code', e => (e.value = '')); await page.type('#me-add-code', 'zzzzzzzzzz'); await page.click('#me-add'); await wait(600)
     ok((await text(page, '#toast')).includes('找不到'), '錯的邀請碼提示找不到')
-    await page.$eval('#me-add-code', e => (e.value = '')); await page.type('#me-add-code', 'aaaaaa'); await page.click('#me-add'); await wait(2000)
+    await page.$eval('#me-add-code', e => (e.value = '')); await page.type('#me-add-code', 'aaaaaaaaaa'); await page.click('#me-add'); await wait(2000)
     ok((await page.$$eval('#me-friends .name', es => es.map(e => e.textContent))).includes('羿茹'), '加好友成功，出現在好友名單')
     await page.click('#me-close')
     ok((await text(page, '#count')) === '1 張', '加好友後看得到好友的照片，私人的看不到')
@@ -323,6 +334,15 @@ for (const vp of VIEWPORTS) {
     await page.reload({ waitUntil: 'networkidle0' }); await wait(2000)
     ok((await text(page, '#count')).startsWith('3 張'), '重開後照片都還在')
     ok(Object.values(await icons()).every(i => i.startsWith('star|')), '重開後圖釘樣式還在')
+    // 換邀請碼
+    await page.click('#btn-me'); await wait(300)
+    await page.click('#me-regen'); await wait(800)
+    ok((await text(page, '#me-code')) === 'NEWCODE001', '換新邀請碼後顯示新碼')
+    // 刪除帳號：先刪雲端檔案，再刪帳號，手機上的資料也清掉
+    await page.click('#me-delete'); await wait(3000)
+    ok(R.deleted === ME, '刪除帳號有呼叫雲端')
+    ok(![...R.files].some(f => f.startsWith(ME + '/')), '刪除帳號時雲端上自己的照片檔都刪掉了')
+    ok(await shown(page, '#login') && !(await idb(page)).length, '刪除帳號後回到登入畫面，手機上的資料清空')
     ok(!page.errors.length, '沒有程式錯誤 ' + page.errors.join('; '))
     const unmocked = R.log.filter(l => l.includes('unmocked'))
     ok(!unmocked.length, '沒有未預期的雲端呼叫')

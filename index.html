@@ -2,6 +2,8 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
+<!-- 只允許從這些地方載入程式、圖片、資料；GitHub Pages 不能設 header，所以用 meta（frame-ancestors 在 meta 無效） -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; worker-src 'self' blob:; img-src 'self' blob: data: https://*.googleusercontent.com; connect-src 'self' https://*.supabase.co https://tiles.openfreemap.org https://nominatim.openstreetmap.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -145,11 +147,12 @@
       <div class="quiet">我的邀請碼（給朋友輸入，就會互相加為好友）</div>
       <div id="me-code" class="code"></div>
       <button id="me-invite" class="btn">傳邀請給朋友</button>
+      <button id="me-regen" class="link">換一組新的邀請碼</button>
     </div>
     <b>我的圖釘</b>
     <div id="me-pins" class="pin-grid"></div>
     <div class="row">
-      <label class="field">輸入朋友的邀請碼<input id="me-add-code" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="例如 7F3A9C"></label>
+      <label class="field">輸入朋友的邀請碼<input id="me-add-code" maxlength="10" autocapitalize="characters" autocomplete="off" placeholder="例如 7F3A9C0B12"></label>
     </div>
     <button id="me-add" class="btn primary">加好友</button>
     <b>好友</b>
@@ -157,6 +160,7 @@
     <button id="me-sync" class="btn ghost">立即同步</button>
     <div id="me-status" class="quiet"></div>
     <button id="me-logout" class="btn ghost danger">登出</button>
+    <button id="me-delete" class="link danger">刪除帳號</button>
   </div>
 </section>
 

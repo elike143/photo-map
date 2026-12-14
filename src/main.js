@@ -135,7 +135,7 @@ async function initMap() {
     zoom: 6.6,
     attributionControl: { compact: true }
   })
-  window.__map = map   // 方便測試時從外面操作
+  if (import.meta.env.VITE_EXPOSE_MAP) window.__map = map   // 只有自動化測試的版本才開放從外面操作地圖
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right')
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), 'top-right')
 
@@ -621,7 +621,7 @@ async function choosePin(id) {
 $('me-close').onclick = closeSheets
 $('me-add').onclick = async () => {
   const code = $('me-add-code').value.trim()
-  if (code.length !== 6) return toast('邀請碼是 6 個字')
+  if (code.length !== 10) return toast('邀請碼是 10 個字')
   if (!navigator.onLine) return toast('要有網路才能加好友')
   try {
     const f = await cloud.addFriend(code)
@@ -637,12 +637,32 @@ $('me-invite').onclick = async () => {
   if (navigator.share) await navigator.share({ title: '攝影地圖邀請', text }).catch(() => {})
   else { await navigator.clipboard.writeText(text); toast('邀請文字已複製') }
 }
+$('me-regen').onclick = async () => {
+  if (!navigator.onLine) return toast('要有網路才能換邀請碼')
+  if (!confirm('換新後，舊的邀請碼立刻失效（已經是好友的不受影響）。確定換新？')) return
+  try {
+    const code = await cloud.regenerateInviteCode()
+    const me = state.profiles.get(state.me.id)
+    if (me) me.invite_code = code
+    drawMe(); toast('邀請碼已換新')
+  } catch (e) { toast('失敗：' + e.message) }
+}
 $('me-sync').onclick = syncNow
 $('me-logout').onclick = async () => {
   const waiting = (await db.allPhotos()).filter(p => p.pending).length
   if (!confirm(waiting ? `還有 ${waiting} 筆變更沒上傳，登出會遺失。確定登出？` : '確定登出？手機上的快取會清除，照片仍保存在雲端。')) return
   await cloud.signOut()
   location.reload()
+}
+$('me-delete').onclick = async () => {
+  if (!navigator.onLine) return toast('要有網路才能刪除帳號')
+  if (!confirm('刪除帳號會永久刪除你在雲端的所有照片、備註、好友和分享連結，無法復原。確定刪除？')) return
+  try {
+    toast('刪除中…')
+    await cloud.deleteAccount(state.me.id)
+    alert('帳號已刪除')
+    location.reload()
+  } catch (e) { toast('刪除失敗：' + e.message) }
 }
 
 // ============================================================
