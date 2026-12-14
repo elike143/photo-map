@@ -2,6 +2,9 @@
 
 把 iPhone 拍的照片匯入，自動讀出拍攝時間、GPS 位置、相機參數，放到地圖上。加到 iPhone 主畫面就能當 App 用（PWA）。
 
+- 線上使用：https://elike143.github.io/photo-map/
+- 程式原始碼：https://github.com/elike143/photo-map
+
 ## 功能
 
 - 從相簿一次匯入多張照片，讀 EXIF（時間、GPS、相機、鏡頭、光圈、快門、ISO、焦距）
