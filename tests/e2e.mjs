@@ -177,7 +177,20 @@ for (const vp of VIEWPORTS) {
     ok(await page.$eval('#p-share', e => e.hidden), '單機模式不顯示分享')
     await page.type('#p-note', '晨光')
     await page.$eval('#p-note', e => e.dispatchEvent(new Event('change'))); await wait(300)
-    await page.click('#p-close')
+    // 用手指拖上方把手：拖一點點會彈回，拖到底會收起
+    const dragGrab = async (sheet, dist) => {
+      const b = await page.$eval(sheet + ' .grab', e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })
+      await page.touchscreen.touchStart(b[0], b[1])
+      for (let i = 1; i <= 6; i++) { await page.touchscreen.touchMove(b[0], b[1] + dist * i / 6); await wait(30) }
+      await page.touchscreen.touchEnd(); await wait(400)
+    }
+    await dragGrab('#sheet-photo', 30)
+    ok(await shown(page, '#sheet-photo'), '把手只拖一點點，面板彈回不收起')
+    await dragGrab('#sheet-photo', 250)
+    ok(!(await shown(page, '#sheet-photo')), '把手往下拖，照片面板收起')
+    await tapMap(page, 121.553333, 25.041667)
+    await page.click('#btn-filter'); await wait(200); await dragGrab('#sheet-filter', 250)
+    ok(!(await shown(page, '#sheet-filter')), '日期面板也能往下拖收起')
     await page.click('#btn-filter'); await page.$eval('#f-from', e => (e.value = '2026-12-11')); await page.click('#f-apply'); await wait(300)
     ok((await text(page, '#count')) === '1 張 / 共 2', '日期篩選生效')
     ok(await shown(page, '#why'), '被篩掉時說明原因')

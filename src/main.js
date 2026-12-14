@@ -626,6 +626,39 @@ async function showShare(token) {
 // ============================================================
 // 小工具
 // ============================================================
+// 面板上方的把手：往下拖超過 80px（或快速往下滑）就收起，不然彈回原位
+const CLOSE_BTN = { 'sheet-photo': 'p-close', 'sheet-list': 'l-close', 'sheet-import': 'i-cancel', 'sheet-friends': 'fr-close', 'sheet-me': 'me-close' }
+function dismissSheet(sheet) {
+  if (sheet.id === 'sheet-import' && state.pending.length && !confirm('放棄這次匯入？')) return false
+  const btn = CLOSE_BTN[sheet.id]
+  btn ? $(btn).click() : (sheet.hidden = true)
+  return true
+}
+document.querySelectorAll('.sheet:not(#share-view) .grab').forEach(grab => {
+  const sheet = grab.closest('.sheet')
+  let y0 = 0, t0 = 0, dy = 0, dragging = false
+  grab.addEventListener('pointerdown', e => {
+    dragging = true; y0 = e.clientY; t0 = e.timeStamp; dy = 0
+    grab.setPointerCapture(e.pointerId); sheet.classList.remove('settle'); sheet.classList.add('dragging')
+  })
+  grab.addEventListener('pointermove', e => {
+    if (!dragging) return
+    dy = Math.max(0, e.clientY - y0)
+    sheet.style.transform = `translateY(${dy}px)`
+  })
+  const end = e => {
+    if (!dragging) return
+    dragging = false; sheet.classList.remove('dragging')
+    const fast = dy > 30 && dy / Math.max(1, e.timeStamp - t0) > 0.5
+    const closed = (dy > 80 || fast) && dismissSheet(sheet)
+    sheet.classList.add('settle')
+    sheet.style.transform = ''
+    if (closed) sheet.classList.remove('settle')
+  }
+  grab.addEventListener('pointerup', end)
+  grab.addEventListener('pointercancel', end)
+})
+
 function closeSheets() {
   document.querySelectorAll('.sheet:not(#share-view)').forEach(s => (s.hidden = true))
 }
